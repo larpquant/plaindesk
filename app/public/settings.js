@@ -33,7 +33,6 @@ export const settingsHtml = (state, esc, interval, failed) => `<div id="settings
   <section id="connect-more"><details class="fold"><summary>More connections</summary>
     <p>Optional. Everything here is off until you turn it on.</p>
     <details class="fold"><summary>Compatible service</summary><div id="compatible"></div></details>
-    <details class="fold"><summary>Other installed agents</summary><div class="assistant-picker documents" id="acp"></div></details>
     <details class="fold"><summary>Local network chat</summary><div class="assistant-picker documents" id="remote"></div></details>
     <details class="fold"><summary>Private messages</summary>${['Telegram','Slack','Discord'].map(bot=>'<details class="fold"><summary>'+bot+'</summary><div class="assistant-picker documents" id="bot-'+bot.toLowerCase()+'"></div></details>').join('')}</details>
     <details class="fold"><summary>Connected tools (MCP)</summary>

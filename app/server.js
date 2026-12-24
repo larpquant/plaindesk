@@ -1,11 +1,11 @@
 import { organize } from './tidy.js';
 import { providerService } from './connections.js';
-import { acpService } from './acp.js';
+import { installedACP, hermesReady } from './acp.js';
+import { otherAgents, isOther } from './public/agents.js';
 import { remoteService } from './sharing.js';
 import { messenger } from './messengers.js';
 const bots = new Map(['telegram','slack','discord'].map(name=>['/api/'+name,messenger(name)]));
 const remote = remoteService();
-const acp = acpService();
 const compatible = providerService();
 import { documentAction } from './documents.js';
 import { folderRegistry } from './folders.js';
@@ -40,7 +40,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const files = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/icons.svg': ['icons.svg', 'image/svg+xml'] };
 files['/chat.js'] = ['chat.js', 'text/javascript; charset=utf-8'];
 files['/assistants.js'] = ['assistants.js', 'text/javascript; charset=utf-8'];
-for (const file of ['documents.js', 'table.js', 'calendar.js', 'connections.js']) files['/' + file] = [file, 'text/javascript; charset=utf-8'];
+for (const file of ['documents.js', 'table.js', 'calendar.js', 'connections.js', 'agents.js']) files['/' + file] = [file, 'text/javascript; charset=utf-8'];
 files['/schedules.js'] = ['schedules.js', 'text/javascript; charset=utf-8'];
 files['/projects.js'] = ['projects.js', 'text/javascript; charset=utf-8'];
 files['/theme.css'] = ['theme.css', 'text/css; charset=utf-8'];
@@ -75,13 +75,16 @@ export function lightTasks(tasks) {
 async function workspaceSnapshot(queue) {
   const [codex, claude, models, cloud, gemini, ollama] = await Promise.all([installed('codex'), installed('claude'), localModels(), cloudModels(), installed('gemini'), installed('ollama')]);
   const geminiCli = gemini && await geminiSignedIn();
-  const snap = queue.snapshot();
+  const snap = queue.snapshot(), others = process.platform === 'darwin' ? installedACP() : new Map(); // they need the lock of macOS
+  // OpenCode with a model of this Mac is free and private; its free online models have a daily limit.
+  if (others.has('opencode')) cloud.opencode = [...(models.length ? [{ id: 'this-mac', name: 'OpenCode on this Mac', note: 'Free and private, with your Ollama model. Can be slow.', efforts: [] }] : []), { id: 'free-online', name: 'OpenCode free online', note: 'Free, with a daily limit. Messages go to OpenCode.', efforts: [] }];
+  if (others.has('hermes')) cloud.hermes = [...(models.length ? [{ id: 'this-mac', name: 'Hermes on this Mac', note: 'Free and private, with your Ollama model. Slow.', efforts: [] }] : []), ...(hermesReady() ? [{ id: 'own-setup', name: 'Hermes with your setup', note: 'Uses the model you chose in Hermes. That can cost money.', efforts: [] }] : [])];
   return {
     ...snap, ...(Array.isArray(snap.tasks) ? { tasks: lightTasks(snap.tasks) } : {}),
     folderLabels:queue.registry?.labels, canPickFolder:!!queue.registry,
     projectAgents: ['ollama', 'claude', 'codex'],
     installed: { codex, claude, gemini, ollama },
-    providers: {codex, claude, ollama: models.length > 0, gemini: Boolean(process.env.GEMINI_API_KEY) || geminiCli, freebuff:true},
+    providers: {codex, claude, ollama: models.length > 0, gemini: Boolean(process.env.GEMINI_API_KEY) || geminiCli, freebuff:true, ...Object.fromEntries(otherAgents.map(a => [a.id, others.has(a.id)]))},
     models,
     cloud,
     model: models.includes(localName()) ? localName() : (models[0] || localName()),
@@ -106,7 +109,6 @@ async function workspace(req, res, queue, host) {
     const action = JSON.parse(Buffer.concat(chunks).toString());
     if (bots.has(req.url)) return send(200, await bots.get(req.url)(action));
     if (req.url === '/api/remote') return send(200, await remote(action));
-    if (req.url === '/api/acp') return send(200, await acp(action, queue.snapshot().projects));
     if (req.url === '/api/compatible') return send(200, await compatible(action));
     if (req.url === '/api/documents' && action.type === 'organize') return send(200, organize(queue.snapshot().projects, action));
     if (req.url === '/api/documents') return send(200, documentAction(process.env.PLAINDESK_DOWNLOADS || join(homedir(), 'Downloads'), action));
@@ -181,7 +183,7 @@ async function workspace(req, res, queue, host) {
         [action.agent ?? 'ollama', ...(action.workers ?? [])].some(id => catalog.providers[id] !== true))
       return send(400, {error:'A project agent is unavailable. Check your team and try again.'});
     for (const request of requests) {
-      if ((['chat','chatQueue','chatRetry'].includes(request.type) || hasChoice(request)) && ['claude', 'codex', 'gemini'].includes(request.agent) && !catalog.providers[request.agent]) return send(400, {error: (request.agent === 'gemini' ? 'Gemini is not connected. Open AI tools in Settings to add it, then try again.' : 'That assistant is not installed on this Mac.')});
+      if ((['chat','chatQueue','chatRetry'].includes(request.type) || hasChoice(request)) && (['claude', 'codex', 'gemini'].includes(request.agent) || isOther(request.agent)) && !catalog.providers[request.agent]) return send(400, {error: (request.agent === 'gemini' ? 'Gemini is not connected. Open AI tools in Settings to add it, then try again.' : 'That assistant is not installed on this Mac.')});
       if (request.model !== undefined && (typeof request.model !== 'string' || !(catalog?.models ?? await localModels()).includes(request.model))) return send(400, {error:'Local model unavailable or remote'});
       if (hasChoice(request)) {
         const offered = catalog.cloud[request.agent]?.find(m => m.id === request.cloudModel);
@@ -239,7 +241,7 @@ export function createServer(queue) {
     const validHost = /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(host);
     const origin = req.headers.origin;
     if (!validHost || (origin && origin !== `http://${host}`) || (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site']))) { res.writeHead(403).end(); return; }
-    if (req.url === '/api/workspace' || ((bots.has(req.url) || ['/api/documents', '/api/schedules', '/api/compatible', '/api/acp', '/api/remote'].includes(req.url)) && req.method === 'POST')) return workspace(req, res, queue, host);
+    if (req.url === '/api/workspace' || ((bots.has(req.url) || ['/api/documents', '/api/schedules', '/api/compatible', '/api/remote'].includes(req.url)) && req.method === 'POST')) return workspace(req, res, queue, host);
     if (req.url === '/api/upload') return upload(req, res, queue, host);
     if ((req.url || '').startsWith('/api/upload?')) {
       // A picture added to a chat, shown back in the chat.

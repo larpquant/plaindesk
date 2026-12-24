@@ -105,34 +105,6 @@ export async function connectedChat() {
   }
 }
 
-export function configureACP(root,state) {
-  root.innerHTML = '<p>Only use trusted installed tools. They can read local data and send it online using your existing sign-in, which may cost money. File writes, terminal requests and tool approvals are blocked. Some programs cannot run with these limits.</p><button>Find installed tools</button><form hidden><label>Tool<select name="agent"></select></label><label>Folder<select name="project"></select></label><label>Message<textarea name="prompt" maxlength="16000" required></textarea></label><button>Start one request</button><button type="button" hidden>Stop</button></form><pre role="status"></pre>'
-  const form = root.querySelector('form'), status = root.querySelector('pre')
-  const { agent, project, prompt } = form.elements
-  const [scan,start,stop] = root.querySelectorAll('button')
-  const call = action => request(action,'acp')
-  scan.onclick = async () => {
-    try {
-      const { names } = await call({op:'list'})
-      agent.replaceChildren(...names.map(name => new Option(name,name)))
-      project.replaceChildren(...(state()?.projects || []).map(path => new Option(path,path)))
-      form.hidden = !names.length || !project.length
-      status.textContent = !names.length ? 'No supported programs found.' : !project.length ? 'Choose a folder first.' : 'The program must support ACP and already be signed in.'
-    } catch (error) { status.textContent = error.message }
-  }
-  stop.onclick = () => call({op:'stop'}).catch(() => { status.textContent = 'Could not stop.' })
-  form.onsubmit = async event => {
-    event.preventDefault()
-    if (!confirm('Start ' + agent.value + ' once? It may read local data and send it online. Charges may apply.')) return
-    start.disabled = scan.disabled = true
-    stop.hidden = false
-    status.textContent = 'Waiting for the agent…'
-    try { status.textContent = (await call({op:'run',name:agent.value,project:project.value,prompt:prompt.value,consent:true})).answer }
-    catch (error) { status.textContent = error.message }
-    finally { start.disabled = scan.disabled = false; stop.hidden = true }
-  }
-}
-
 // `models` gives the local models known now. The page can be drawn before they are, so call what this returns when they change.
 export function configureSharing(root, models, service) {
   const remote = service === 'remote'

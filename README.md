@@ -31,6 +31,7 @@ More things you can do:
 - **Assistants** (in a new chat): start with ready-made instructions for a document, spreadsheet, presentation or research question, or save your own.
 - **Documents** (chat options): open Word, Excel, PowerPoint, OpenDocument and CSV files as plain text, and save a new copy. Layout, formulas and pictures are left out. You can also tidy a folder, with undo.
 - **Preview**: see the pages, documents, tables, pictures and PDFs a chat made.
+- **Other agents** (the **More** tab in the model menu): OpenCode, Hermes, OpenClaw, Goose, Qwen Code, Kimi, Copilot, Droid, Augment and Mistral Vibe, once you installed them. They can read the folder but not change it or run commands. OpenCode and Hermes work for free with your own Ollama model; an answer can take half a minute or more, and on a Mac with 16 GB you may have to close other big apps. OpenClaw answers through its own background service, which keeps the permissions you gave it there. OpenCode and Hermes have been tried for real, the others not yet.
 - **Scheduled jobs** (Settings): let an AI answer the same question every day or week. A Plaindesk window must be open and the computer awake. Scheduled jobs cannot change files or run commands.
 - **More connections** (Settings): use another AI service with your own key, chat from your phone on your own network, or through your own Telegram, Slack or Discord bot. The last two only reach a local Ollama model, never your files. All of it is off until you turn it on, and it is new: not every service has been tried with a real account.
 

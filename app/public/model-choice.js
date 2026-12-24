@@ -1,3 +1,4 @@
+import { isOther } from './agents.js'
 export function logo(id) {
   const art = {
     codex:'<rect x="2" y="4" width="24" height="20" rx="6" fill="#4263ed"/><path d="m8 10 4 4-4 4m7 0h5" stroke="white" fill="none" stroke-width="2"/>',
@@ -5,7 +6,7 @@ export function logo(id) {
     gemini:'<path fill="#8260eb" d="M14 0Q16 12 28 14Q16 16 14 28Q12 16 0 14Q12 12 14 0"/>',
     ollama:'<path d="M7 11Q3 -3 9 3L12 9H16L19 3Q25 -3 21 11C30 29 -2 29 7 11ZM11 16h.3m5.4 0h.3m-4 4h2" fill="none" stroke="currentColor" stroke-width="2"/>'
   }
-  return `<svg class="logo" aria-hidden="true" viewBox="0 0 28 28">${art[id] || art.ollama}</svg>`
+  return `<svg class="logo" aria-hidden="true" viewBox="0 0 28 28">${art[id] || (isOther(id) ? '<rect x="3" y="5" width="22" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m9 11 3 3-3 3m6 0h4" fill="none" stroke="currentColor" stroke-width="2"/>' : art.ollama)}</svg>`
 }
 
 // Explanations describe a preference. Providers determine actual latency and usage.

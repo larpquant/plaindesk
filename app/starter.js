@@ -20,6 +20,6 @@ export function startFolders({ home, data, app }) {
 // Installers put AI tools in folders that an app opened with a double click does not know about. Your own PATH goes first.
 export function toolFolders(path, home, node) {
   const all = (path || '').split(delimiter).filter(Boolean);
-  for (const dir of [join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', dirname(node)]) if (!all.includes(dir)) all.push(dir);
+  for (const dir of [join(home, '.local', 'bin'), join(home, '.opencode', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', dirname(node)]) if (!all.includes(dir)) all.push(dir);
   return all.join(delimiter);
 }

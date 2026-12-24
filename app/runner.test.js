@@ -163,14 +163,22 @@ test('limits local memory and skips cancelled requests waiting behind a generati
 
 test('macOS memory guard refuses a pressured start and aborts on a later warning', { timeout: 1000 }, async t => {
   const controller = new AbortController();
-  await assert.rejects(startPressureGuard(controller, async () => true), /memory pressure/);
-  let pressure = false;
+  await assert.rejects(startPressureGuard(controller, async () => 2), /memory pressure/);
+  let pressure = 1;
   const monitor = await startPressureGuard(controller, async () => pressure, 5);
   t.after(() => clearInterval(monitor));
   assert.equal(controller.signal.aborted, false);
-  pressure = true;
+  pressure = 2;
   await new Promise(resolve => controller.signal.addEventListener('abort', resolve, { once: true }));
   assert.match(controller.signal.reason, /memory pressure/);
+});
+
+test('one brief memory warning does not cut an answer off, a lasting or critical one does', { timeout: 2000 }, async t => {
+  const watch = async (levels) => { const c = new AbortController(); let i = 0; const m = await startPressureGuard(c, async () => levels[Math.min(i++, levels.length - 1)], 5); t.after(() => clearInterval(m)); await new Promise(r => setTimeout(r, 120)); clearInterval(m); return c.signal.aborted; };
+  assert.equal(await watch([1, 1, 2, 1, 2, 1]), false);
+  assert.equal(await watch([1, 1, 2, 2, 1]), true);
+  assert.equal(await watch([1, 1, 4, 1]), true);
+  await assert.rejects(startPressureGuard(new AbortController(), async () => 2), /memory pressure/);
 });
 
 test('Ollama streams text and refuses an incomplete response',async t=>{

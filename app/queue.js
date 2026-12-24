@@ -1,3 +1,4 @@
+import { otherAgents, isOther } from './public/agents.js';
 import { repositoryContext, withRepository } from './repository.js';
 import { propose, applyProposal, validateTargets, undoProposal, editablePath, CHECKS } from './edit.js';
 import { runCommand } from './terminal.js';
@@ -105,7 +106,7 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
   const agentIn = project => chats.some(c => c.status === 'running' && c.mode === 'agent' && sameTree(c.project, project));
   // Questions an agent is waiting on ("may I run this command?"), by question id.
   const pendingAsks = new Map();
-  const agentNames = { ollama: 'Local model', claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini' };
+  const agentNames = { ollama: 'Local model', claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', ...Object.fromEntries(otherAgents.map(a => [a.id, a.name])) };
   const active = new Map();
   const helperControls = new Map();
   let closed = false;
@@ -259,7 +260,7 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
     const session = Boolean(runSession) && ['claude', 'codex'].includes(agent);
     const working = session && c.mode === 'agent';
     const editing = c.edit === true && !working;
-    const reply = { role: 'assistant', content: '', model: agent === 'ollama' ? c.model : [agentNames[agent], c.cloudModel, c.effort].filter(Boolean).join(' · ') };
+    const reply = { role: 'assistant', content: '', model: agent === 'ollama' ? c.model : isOther(agent) && c.cloudModel ? agentNames[agent] + ({ 'free-online': ' free online', 'own-setup': ' with your setup' }[c.cloudModel] || ' on this Mac') : [agentNames[agent], c.cloudModel, c.effort].filter(Boolean).join(' · ') };
     c.messages.push(reply);
     // Suggested file changes can be long, so an editing reply may grow larger than a normal one.
     const cap = editing || session ? 400000 : 32000;
@@ -384,7 +385,7 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
             messages: extra ? [...messages.slice(0, -1), { role: 'user', content: extra + '\n\n' + messages.at(-1).content }] : messages }
         : { agent, project: c.project, prompt: extra ? transcript.replace('\n\nConversation so far:', () => '\n\n' + extra + '\n\nConversation so far:') : transcript, ...(c.web ? {web:true} : {}), signal: controller.signal, timeout: 300000, onStep: step,
             ...(c.cloudModel ? { cloudModel: c.cloudModel } : {}), ...(agent !== 'gemini' && c.effort ? { effort: c.effort } : {}),
-            ...(agent === 'claude' ? { onText: grow } : {}) });
+            ...(agent === 'claude' || isOther(agent) ? { onText: grow } : {}) });
       const helper = c.helper;
       const helperName = helper && (helper.agent === 'ollama' ? helper.model : [agentNames[helper.agent], helper.cloudModel, helper.effort].filter(Boolean).join(' · '));
       let out = await ask(helper ? `You have a helper model (${helperName}) for smaller, self-contained jobs, for example summarizing a file, drafting a test or checking one detail. ` +
@@ -595,7 +596,7 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
   function prepareChat(action, { queued = false, again = false } = {}) {
     const { id, project, model, prompt, agent = 'ollama', cloudModel, effort, pair } = action;
     if (!Object.hasOwn(agentNames, agent) || (agent !== 'ollama' && model !== undefined)) throw Error('Choose who to talk to.');
-    if ((cloudModel !== undefined || effort !== undefined) && (!['claude', 'codex', 'gemini'].includes(agent) || (agent === 'gemini' && effort !== undefined) || (cloudModel !== undefined && !/^[a-z0-9][a-z0-9.-]{0,60}$/.test(String(cloudModel))) || (effort !== undefined && !/^[a-z]{2,12}$/.test(String(effort))))) throw Error('Choose a model and effort this assistant offers.');
+    if ((cloudModel !== undefined || effort !== undefined) && (!(['claude', 'codex', 'gemini'].includes(agent) || isOther(agent)) || ((agent === 'gemini' || isOther(agent)) && effort !== undefined) || (cloudModel !== undefined && !/^[a-z0-9][a-z0-9.-]{0,60}$/.test(String(cloudModel))) || (effort !== undefined && !/^[a-z]{2,12}$/.test(String(effort))))) throw Error('Choose a model and effort this assistant offers.');
     if (effort === 'ultracode' && (agent !== 'claude' || action.mode !== 'agent')) throw Error('Ultracode works with Claude in Agent mode.');
     if (pair !== undefined && (typeof pair !== 'string' || !/^[\w-]{8,64}$/.test(pair))) throw Error('Could not start the side-by-side chat.');
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 8000 || (model !== undefined && (typeof model !== 'string' || !model || model.length > 200))) throw Error('Write a message of up to 8,000 characters.');
@@ -629,7 +630,7 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
     // An optional helper model the main model can hand smaller jobs to (single chats only).
     if (action.helper !== undefined && action.helper !== null) {
       const h = action.helper;
-      if (pair || c.pair || !h || typeof h !== 'object' || !Object.hasOwn(agentNames, h.agent) ||
+      if (pair || c.pair || !h || typeof h !== 'object' || !Object.hasOwn(agentNames, h.agent) || isOther(h.agent) ||
           (h.agent === 'ollama' ? (typeof h.model !== 'string' || !h.model || h.model.length > 200 || h.cloudModel !== undefined || h.effort !== undefined)
             : (h.model !== undefined || (h.cloudModel !== undefined && !/^[a-z0-9][a-z0-9.-]{0,60}$/.test(String(h.cloudModel))) || (h.effort !== undefined && (h.agent === 'gemini' || !/^[a-z]{2,12}$/.test(String(h.effort)))))))
         throw Error('Choose a helper model this Mac offers.');

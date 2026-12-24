@@ -29,6 +29,6 @@ test('a file in the way, or a home that cannot be written, falls back to the app
   assert.deepEqual(startFolders({ home: join(x.home, 'missing', 'deep'), data: x.data, app: x.app }), [x.app]);
 });
 test('looks for AI tools where installers put them, after your own PATH', () => {
-  assert.equal(toolFolders('/usr/bin:/opt/homebrew/bin', '/home/kid', '/opt/node/bin/node'), '/usr/bin:/opt/homebrew/bin:/home/kid/.local/bin:/usr/local/bin:/opt/node/bin');
+  assert.equal(toolFolders('/usr/bin:/opt/homebrew/bin', '/home/kid', '/opt/node/bin/node'), '/usr/bin:/opt/homebrew/bin:/home/kid/.local/bin:/home/kid/.opencode/bin:/usr/local/bin:/opt/node/bin');
   assert.match(toolFolders(undefined, '/home/kid', '/n/node'), /^\/home\/kid\/\.local\/bin:/);
 });

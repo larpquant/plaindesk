@@ -6,7 +6,7 @@ import {selectChat, recents, leaveChat} from './chat.js'
 import {renderUsage} from './usage.js'
 import { workspace, selectTask } from './workspace.js'
 import {settingsHtml, aiSection} from './settings.js'
-import { configureProvider, configureACP, configureSharing } from './connections.js'
+import { configureProvider, configureSharing } from './connections.js'
 import { watchSchedules } from './schedules.js'
 import { manageSkills } from './assistants.js'
 import {bindSetup, assistants, copyText} from './setup.js'
@@ -266,7 +266,6 @@ function drawSettings(){
     $('#view').innerHTML=settingsHtml(snapshot,esc,interval,failed)
     manageSkills($('#assistant-skills'),esc)
     configureProvider($('#compatible'))
-    configureACP($('#acp'),()=>snapshot)
     sharing=['remote','telegram','slack','discord'].map(name=>configureSharing($(name==='remote'?'#remote':'#bot-'+name),()=>snapshot?.models||[],name))
     sharedModels=String(snapshot?.models||[])
     $('#show-keys').onclick=showShortcuts

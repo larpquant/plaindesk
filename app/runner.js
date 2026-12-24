@@ -1,3 +1,5 @@
+import { isOther } from './public/agents.js';
+import { runOther, windows } from './acp.js';
 import { promisify } from 'node:util';
 import { spawn, execFile } from 'node:child_process';
 import { dirname, isAbsolute, join } from 'node:path';
@@ -18,18 +20,23 @@ const rejectedRequest = 'Ollama rejected the request. Try a shorter prompt or sm
 const pressureError = 'Mac memory pressure is elevated. Close unused apps and retry.';
 let localLane = Promise.resolve();
 
+// macOS says 1 for normal, 2 for a warning and 4 for critical.
 async function underPressure() {
-  if (process.platform !== 'darwin') return false;
+  if (process.platform !== 'darwin') return 1;
   try {
     const { stdout } = await exec('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], {timeout: 1000});
-    return Number(stdout) > 1;
-  } catch { return false; } // Older or restricted systems still use the fixed limits.
+    return Number(stdout);
+  } catch { return 1; } // Older or restricted systems still use the fixed limits.
 }
 
+// Loading a model gives a short warning by itself. So a warning stops the answer only when it lasts; critical does at once.
 export async function startPressureGuard(controller, probe = underPressure, interval = 2000) {
-  if (await probe()) throw new Error(pressureError);
+  if (Number(await probe()) > 1) throw new Error(pressureError);
+  let warned = false;
   return setInterval(async () => {
-    if (await probe()) controller.abort(pressureError);
+    const level = Number(await probe()), high = level > 1;
+    if (level > 2 || (high && warned)) controller.abort(pressureError);
+    warned = high;
   }, interval);
 }
 
@@ -37,6 +44,40 @@ function localChat(prompt, signal, planSize, onText, model, messages) {
   const next = localLane.then(async () => {
     if (signal?.aborted) throw new Error('Agent run cancelled');
     return chat('ollama', prompt, signal, planSize, onText, model, messages);
+  });
+  localLane = next.catch(() => {});
+  return next;
+}
+
+const ollamaCall = (path, body, method = 'POST', signal = AbortSignal.timeout(10000)) => fetch('http://127.0.0.1:11434/api/' + path, { method, redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }).then(async r => { await r.body?.cancel(); return r.ok; }, () => false);
+// Agents cannot tell Ollama how much text to keep in memory, and its own default can fill a Mac's memory. So for one
+// answer Ollama gets a second name for the same model with a smaller window. It uses the same files, and goes away after.
+export const SMALL = 'plaindesk-chat';
+// Agents need much memory themselves: take the lightest model that can still use tools well (from about 3 GB), else the biggest.
+export async function agentModel() {
+  const names = await localModels();
+  let sizes = {};
+  try { sizes = Object.fromEntries((await (await fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(3000), redirect: 'error' })).json()).models.map(m => [m.name, Number(m.size) || 0])); } catch { /* keep Ollama's own order */ }
+  const sorted = names.sort((a, b) => (sizes[a] || 0) - (sizes[b] || 0));
+  return sorted.find(n => sizes[n] >= 3e9) || sorted.at(-1);
+}
+// An agent that thinks with a model of this Mac: one at a time, and stopped when memory runs low, like a local chat.
+export function localAgent(request, { run = runOther, choose = agentModel, guard = startPressureGuard, check = checkLocal } = {}) {
+  const next = localLane.then(async () => {
+    if (request.signal?.aborted) throw new Error('Agent run cancelled');
+    const model = await choose();
+    if (!model || !await check(model, request.signal)) throw new Error('No Ollama model is ready on this Mac.');
+    const controller = new AbortController();
+    const monitor = await guard(controller);
+    try {
+      if (!await ollamaCall('create', { model: SMALL, from: model, parameters: { num_ctx: windows[request.agent] || windows.opencode }, stream: false })) throw new Error('Ollama could not prepare its model. Restart Ollama and try again.');
+      return await run({ ...request, localModel: SMALL, signal: request.signal ? AbortSignal.any([request.signal, controller.signal]) : controller.signal });
+    } catch (error) { throw !controller.signal.aborted ? error : new Error(request.agent === 'hermes' ? `${model} is too big to run together with Hermes right now. Close unused apps, or add a smaller Ollama model such as qwen3.5:4b.` : pressureError); }
+    finally {
+      clearInterval(monitor);
+      await ollamaCall('generate', { model: SMALL, keep_alive: 0 }); // give the memory back
+      await ollamaCall('delete', { model: SMALL }, 'DELETE');
+    }
   });
   localLane = next.catch(() => {});
   return next;
@@ -128,7 +169,7 @@ export async function localModels() {
     if (!response.ok) return [];
     const data = await response.json();
     if (!Array.isArray(data.models) || data.models.length > 1000) return [];
-    const names = [...new Set(data.models.map(m => m.name).filter(n => typeof n === 'string' && validLocal(n)))];
+    const names = [...new Set(data.models.map(m => m.name).filter(n => typeof n === 'string' && validLocal(n) && n.split(':')[0] !== SMALL))];
     const checks = await Promise.all(names.map(n => checkLocal(n, AbortSignal.timeout(3000))));
     return names.filter((_, i) => checks[i]);
   } catch { return []; }
@@ -233,6 +274,10 @@ export function codexProgress(event, onStep) {
   else if (item.type === 'mcp_tool_call') onStep({ kind: 'step', text: ('Use ' + (item.tool || 'a tool')).slice(0, 200) });
 }
 export function runAgent({ agent, project, prompt, signal, onText, onStep, onUsage, planSize = 0, write = false, model, messages, timeout = TIMEOUT, claudeLogin = false, web = false, cloudModel, effort } = {}) {
+  if (isOther(agent)) {
+    if (write || effort !== undefined || model !== undefined || typeof project !== 'string' || !isAbsolute(project) || typeof prompt !== 'string' || !prompt.trim() || prompt.length > 100000 || !(cloudModel === undefined || { opencode: ['this-mac', 'free-online'], hermes: ['this-mac', 'own-setup'] }[agent]?.includes(cloudModel))) return Promise.reject(new Error('Invalid agent request'));
+    return cloudModel === 'this-mac' ? localAgent({ agent, project, prompt, signal, onText, onStep }) : runOther({ agent, project, prompt, signal, onText, onStep });
+  }
   if ((onStep !== undefined && typeof onStep !== 'function') || (onUsage !== undefined && typeof onUsage !== 'function')) return Promise.reject(new Error('Invalid agent request'));
   if ((cloudModel !== undefined || effort !== undefined) && (!['claude', 'codex', 'gemini'].includes(agent) || (agent === 'gemini' && effort !== undefined) || (cloudModel !== undefined && !/^[a-z0-9][a-z0-9.-]{0,60}$/.test(String(cloudModel))) || (effort !== undefined && !/^[a-z]{2,12}$/.test(String(effort))))) return Promise.reject(new Error('Invalid agent request'));
   if (!['codex', 'claude', 'ollama', 'gemini'].includes(agent) || typeof project !== 'string' || !isAbsolute(project) || typeof prompt !== 'string' || !prompt.trim() || prompt.length > 100000 || typeof write !== 'boolean' || (write && agent !== 'codex') || (signal && typeof signal.addEventListener !== 'function')) return Promise.reject(new Error('Invalid agent request'));

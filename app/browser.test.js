@@ -888,6 +888,23 @@ test('phone access and messengers find the local model when Settings is the firs
   assert.equal(await page.inputValue('#bot-telegram input[type=password]'), 'typed', 'what you typed stays');
 });
 
+test('other agents are in the model menu: installed ones can be picked, the rest lead to their website', { skip }, async t => {
+  const state = fake({ models: ['m1'], cloud: { claude, codex: [], gemini: [], opencode: [{ id: 'this-mac', name: 'OpenCode on this Mac', efforts: [] }, { id: 'free-online', name: 'OpenCode free online', efforts: [] }] } });
+  Object.assign(state.providers, { opencode: true, hermes: true, openclaw: false });
+  const { page, sent } = await open(t, '#chat', state, { act: reply });
+  const pick = async name => { await page.click('.model-button'); if (await page.locator('[data-tab=others]').getAttribute('aria-pressed') === 'false') await page.click('[data-tab=others]'); await page.locator('.model-menu .menu-row', { hasText: name }).click(); };
+  await page.click('.model-button'); await page.click('[data-tab=others]');
+  const absent = page.locator('.model-menu a.menu-row', { hasText: 'OpenClaw' });
+  assert.match(await absent.innerText(), /Not installed/); assert.match(await absent.getAttribute('href'), /^https:\/\/docs\.openclaw\.ai/);
+  await page.keyboard.press('Escape');
+  await pick('OpenCode free online'); assert.match(await page.locator('.model-button').innerText(), /OpenCode free online/);
+  await pick('Hermes'); assert.match(await page.locator('.model-button').innerText(), /Hermes/);
+  await pick('OpenCode on this Mac');
+  assert.equal(await page.locator('.effort-button').count(), 0);
+  await page.fill('#chat-draft', 'hello'); await page.keyboard.press('Enter'); await page.waitForSelector('.msg.assistant');
+  assert.equal(sent.at(-1).agent, 'opencode'); assert.equal(sent.at(-1).cloudModel, 'this-mac'); assert.equal(sent.at(-1).mode, undefined);
+});
+
 test('Ultracode is the last stop for Claude, turns on Agent mode by itself and lasts for this chat', { skip }, async t => {
   const { page, sent, state } = await open(t, '#chat', fake({ cloud: withTeams, chats: [] }), { act: async (a, s) => reply(a, s), storage: { 'chat-pick': JSON.stringify({ who: 'claude', model: 'claude-x', effort: 'max' }) } });
   const chips = () => page.locator('.chat-compose').innerText(), effort = () => page.locator('.effort-button').innerText();

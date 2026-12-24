@@ -197,6 +197,8 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
 .menu-row.on { color: var(--accent); background: var(--wash) }
 .menu-row:enabled:hover, .menu-row.on:enabled:hover { color: var(--text); background: var(--hover) }
 .menu-row:focus-visible { outline-offset: -1px }
+.menu-row.absent { text-decoration: none; color: var(--sub) }
+.menu-row.absent:hover { background: var(--hover) }
 .menu-row.danger b { color: var(--red) }
 .menu-row.more b { color: var(--accent); font-size: 13px }
 .helper-row select { border-radius: 8px; max-width: 46%; font-size: 13px; padding: 6px; height: 34px; text-overflow: ellipsis }

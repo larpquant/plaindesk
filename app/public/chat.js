@@ -13,7 +13,8 @@ import { format } from './format.js'
 import { savedDrafts } from './drafts.js'
 import { setupHtml, bindSetup, copyText } from './setup.js'
 import { pagesOf, showPreview, closePreview, previewing, followPreview } from './preview.js'
-const online = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini' }
+import { otherAgents, isOther } from './agents.js'
+const online = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', ...Object.fromEntries(otherAgents.map(a => [a.id, a.name])) }
 const notes = { claude: 'Uses your Claude plan. Can read the folder you chose.', codex: 'Uses your ChatGPT plan. Can read the folder you chose.', gemini: 'Uses your Google account. Can read the folder you chose.' }
 const svg = (d, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`
 const icons = {
@@ -200,7 +201,7 @@ export function chat(root, state, helpers) {
 
   const controls = (p, i) => {
     const provider = p.who.startsWith('local:') ? 'ollama' : p.who
-    const tab = (menu === i && browsing) || (provider === 'ollama' ? 'local' : provider)
+    const tab = (menu === i && browsing) || (provider === 'ollama' ? 'local' : isOther(provider) ? 'others' : provider)
     const list = cloud[tab] || [], efforts = levelsOf(p)
     const name = label(p), providerName = online[provider] || 'Ollama'
     const effortName = effortNames[p.effort] || p.effort, effortKey = 'effort-' + i
@@ -213,12 +214,16 @@ export function chat(root, state, helpers) {
     if (menu === i) {
       const row = (attr, value, title, note, on, off) => `<button type="button" class="menu-row ${on ? 'on' : ''}" ${attr}="${esc(value)}" aria-pressed="${on}" ${off ? 'disabled' : ''}><span><b>${esc(title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span>${on ? icons.check : ''}</button>`
       const open = more || list.findIndex(m => m.id === p.model) >= 3
-      const tabs = [['claude', 'Claude', providers.claude], ['codex', 'Codex', providers.codex], ['gemini', 'Gemini', providers.gemini], ['local', 'Ollama', models.length]]
-      const hint = id => id === 'local' ? 'Runs on this computer with Ollama.' : id === 'gemini' && state.geminiKey ? 'Uses your Gemini key. Only gets what you type.' : notes[id]
+      const tabs = [['claude', 'Claude', providers.claude], ['codex', 'Codex', providers.codex], ['gemini', 'Gemini', providers.gemini], ['local', 'Ollama', models.length], ['others', 'More', true]]
+      const hint = id => id === 'local' ? 'Runs on this computer with Ollama.' : id === 'others' ? 'Other agents on this computer. They can read the folder but not change it.' : id === 'gemini' && state.geminiKey ? 'Uses your Gemini key. Only gets what you type.' : notes[id]
+      const otherRows = () => [...otherAgents].sort((a, b) => Boolean(providers[b.id]) - Boolean(providers[a.id])).map(a => !providers[a.id]
+        ? `<a class="menu-row absent" href="${esc(a.site)}" target="_blank" rel="noopener noreferrer"><span><b>${esc(a.name)}</b><small>Not installed. Open its website</small></span></a>`
+        : modelList(a.id).length ? modelList(a.id).map(m => `<div data-other="${a.id}">${row('data-model', m.id, m.name, m.note || '', p.who === a.id && m.id === p.model)}</div>`).join('')
+          : row('data-who', a.id, a.name, a.note || 'Uses the model you set up in it', p.who === a.id)).join('')
       popup = `<div class="model-menu model-list" role="dialog" aria-label="Choose a model" data-index="${i}">
-        <div class="menu-tabs" role="group" aria-label="Provider">${tabs.map(([id, title, ok]) => `<button type="button" class="${tab === id ? 'on' : ''}" aria-pressed="${tab === id}" data-tab="${id}" ${ok ? '' : 'disabled'} title="${esc(ok ? hint(id) : 'Connect ' + title + ' in Settings')}">${logo(id === 'local' ? 'ollama' : id)}${title}</button>`).join('')}</div>
+        <div class="menu-tabs" role="group" aria-label="Provider">${tabs.map(([id, title, ok]) => `<button type="button" class="${tab === id ? 'on' : ''}" aria-pressed="${tab === id}" data-tab="${id}" ${ok ? '' : 'disabled'} title="${esc(ok ? hint(id) : 'Connect ' + title + ' in Settings')}">${id === 'others' ? '' : logo(id === 'local' ? 'ollama' : id)}${title}</button>`).join('')}</div>
         <p class="menu-note">${esc(hint(tab) || 'Connect an AI in Settings.')}</p>
-        ${tab === 'local' ? models.map(m => row('data-who', 'local:' + m, m, '', p.who === 'local:' + m)).join('')
+        ${tab === 'others' ? otherRows() : tab === 'local' ? models.map(m => row('data-who', 'local:' + m, m, '', p.who === 'local:' + m)).join('')
           : list.length ? list.slice(0, open ? list.length : 3).map(m => row('data-model', m.id, m.name || m.id, m.note || '', p.who === tab && m.id === p.model, m.off)).join('') +
             (list.length > 3 && !open ? `<button type="button" class="menu-row more" data-more="1"><span><b>More models</b></span>${icons.right}</button>` : '')
           : row('data-who', tab, online[tab], 'Default model', p.who === tab)}
@@ -355,7 +360,7 @@ export function chat(root, state, helpers) {
   const anyRunning = sides?.some(c => c.status === 'running')
   const canSearch = (head ? picks : [picks[0]]).some(p => ['claude', 'codex'].includes(p.who))
   if (!canSearch) web = false
-  const usesFolder = editing || (head ? picks : [picks[0]]).some(p => ['claude', 'codex'].includes(p.who) || (p.who === 'gemini' && !state.geminiKey))
+  const usesFolder = editing || (head ? picks : [picks[0]]).some(p => ['claude', 'codex'].includes(p.who) || (p.who === 'gemini' && !state.geminiKey) || isOther(p.who))
   // Agent mode and pictures: Claude Code and Codex, in a single chat.
   const canAgent = !head && ['claude', 'codex'].includes(picks[0].who)
   if (!canAgent) agentMode = false
@@ -632,7 +637,8 @@ export function chat(root, state, helpers) {
     }
     popup.querySelectorAll('[data-who]').forEach(b => b.onclick = () => { set(p, fix({ who: b.dataset.who })); choose() })
     popup.querySelectorAll('[data-model]').forEach(b => b.onclick = () => {
-      if (browsing && browsing !== p.who) set(p, { who: browsing })
+      const from = b.closest('[data-other]')?.dataset.other || browsing
+      if (from && from !== p.who) set(p, { who: from })
       p.model = b.dataset.model
       fix(p)
       choose()
