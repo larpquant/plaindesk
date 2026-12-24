@@ -214,7 +214,7 @@ export function chat(root, state, helpers) {
       const row = (attr, value, title, note, on, off) => `<button type="button" class="menu-row ${on ? 'on' : ''}" ${attr}="${esc(value)}" aria-pressed="${on}" ${off ? 'disabled' : ''}><span><b>${esc(title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span>${on ? icons.check : ''}</button>`
       const open = more || list.findIndex(m => m.id === p.model) >= 3
       const tabs = [['claude', 'Claude', providers.claude], ['codex', 'Codex', providers.codex], ['gemini', 'Gemini', providers.gemini], ['local', 'Ollama', models.length]]
-      const hint = id => id === 'local' ? 'Runs on this computer with Ollama.' : notes[id]
+      const hint = id => id === 'local' ? 'Runs on this computer with Ollama.' : id === 'gemini' && state.geminiKey ? 'Uses your Gemini key. Only gets what you type.' : notes[id]
       popup = `<div class="model-menu model-list" role="dialog" aria-label="Choose a model" data-index="${i}">
         <div class="menu-tabs" role="group" aria-label="Provider">${tabs.map(([id, title, ok]) => `<button type="button" class="${tab === id ? 'on' : ''}" aria-pressed="${tab === id}" data-tab="${id}" ${ok ? '' : 'disabled'} title="${esc(ok ? hint(id) : 'Connect ' + title + ' in Settings')}">${logo(id === 'local' ? 'ollama' : id)}${title}</button>`).join('')}</div>
         <p class="menu-note">${esc(hint(tab) || 'Connect an AI in Settings.')}</p>
@@ -355,7 +355,7 @@ export function chat(root, state, helpers) {
   const anyRunning = sides?.some(c => c.status === 'running')
   const canSearch = (head ? picks : [picks[0]]).some(p => ['claude', 'codex'].includes(p.who))
   if (!canSearch) web = false
-  const usesFolder = editing || (head ? picks : [picks[0]]).some(p => ['claude', 'codex', 'gemini'].includes(p.who))
+  const usesFolder = editing || (head ? picks : [picks[0]]).some(p => ['claude', 'codex'].includes(p.who) || (p.who === 'gemini' && !state.geminiKey))
   // Agent mode and pictures: Claude Code and Codex, in a single chat.
   const canAgent = !head && ['claude', 'codex'].includes(picks[0].who)
   if (!canAgent) agentMode = false

@@ -10,9 +10,10 @@ const LIST = [
   { id: 'codex', name: 'Codex', note: 'Connect Codex with your ChatGPT account.', signIn: 'codex', steps: () => [
     { text: 'Open the Terminal app, paste this and press Return. If it says “permission denied”, put “sudo ” in front and try again.', command: 'npm install -g @openai/codex' },
     { text: 'Then type this, press Return and sign in.', command: 'codex' }] },
-  { id: 'gemini', name: 'Gemini', note: 'Use Gemini with your Google account.', signIn: 'gemini', steps: () => [
-    { text: 'Open the Terminal app, paste this and press Return. If it says “permission denied”, put “sudo ” in front and try again.', command: 'npm install -g @google/gemini-cli' },
-    { text: 'Then type this, press Return and sign in with Google.', command: 'gemini' }] }
+  { id: 'gemini', name: 'Gemini', note: 'Use Gemini with a key from Google. There is a free plan.', steps: () => [
+    { text: 'Sign in to Google AI Studio and make a key. On the free plan, Google may use what you send to improve its products.', link: 'https://aistudio.google.com/apikey', label: 'Get a key' },
+    { text: 'Open the Terminal app, paste this and press Return. Then paste your key and press Return, twice. The key stays hidden while you paste it.', command: 'security add-generic-password -U -a "$USER" -s plaindesk-gemini -w' },
+    { text: 'Close Plaindesk and start it again.' }] }
 ]
 const isReady = (state, id) => id === 'ollama' ? Boolean(state?.models?.length) : state?.providers?.[id] === true
 
@@ -20,14 +21,11 @@ export const assistants = state => LIST.map(item => {
   const { id, name, signIn } = item
   const ready = isReady(state, id), installed = state?.installed?.[id]
   let note = item.note, steps = item.steps(state)
-  if (!ready && installed && id === 'gemini') {
-    note = 'Installed. Sign in with Google to start.'
-    steps = [{ text: 'Open Terminal, enter this and follow the sign-in steps.', command: signIn }]
-  } else if (!ready && installed && id === 'ollama') {
+  if (!ready && installed && id === 'ollama') {
     note = 'Installed. No usable local model found.'
     steps = [{ text: 'Open Ollama and press “Check again”. If no model appears, download one below.' }, steps[1]]
-  } else if (!ready && installed === false) note = 'Not found. ' + note
-  else if (ready && signIn && id !== 'gemini') note = 'Installed. You may still need to sign in.'
+  } else if (!ready && installed === false && id !== 'gemini') note = 'Not found. ' + note
+  else if (ready && signIn) note = 'Installed. You may still need to sign in.'
   return { id, name, note, signIn, ready, steps }
 })
 export const anyReady = state => LIST.some(a => isReady(state, a.id))
@@ -38,7 +36,7 @@ const command = (text, esc) => `<span class="setup-command"><code>${esc(text)}</
 export function setupHtml(state, esc) {
   const list = assistants(state), none = !list.some(a => a.ready)
   return `<div class="setup-list">${list.map(a => `<details class="setup-ai" data-ai="${a.id}"${none && a.id === 'ollama' ? ' open' : ''}><summary>${logo(a.id)}<span><b>${esc(a.name)}</b><small>${esc(a.note)}</small></span><span class="badge ${a.ready ? 'green' : ''}">${a.ready ? 'Ready' : 'Add'}</span></summary>
-    ${a.ready ? `<p>${a.signIn ? `Installed. If it does not answer, open the Terminal app, type this and sign in.</p>${command(a.signIn, esc)}` : `Ready to use: ${esc(state.models.join(', '))}.</p>`}`
+    ${a.ready ? `<p>${a.signIn ? `Installed. If it does not answer, open the Terminal app, type this and sign in.</p>${command(a.signIn, esc)}` : a.id === 'gemini' ? 'Connected.</p>' : `Ready to use: ${esc(state.models.join(', '))}.</p>`}`
       : `<ol>${a.steps.map(s => `<li>${esc(s.text)}${s.link ? ` <a href="${esc(s.link)}" target="_blank" rel="noopener noreferrer">${esc(s.label)} ↗</a>` : ''}${s.command ? command(s.command, esc) : ''}</li>`).join('')}<li>Come back here and press “Check again”.</li></ol>`}</details>`).join('')}
     <div class="setup-foot"><button type="button" class="secondary" data-recheck>Check again</button><span role="status"></span></div>
     ${list.every(a => a.ready) ? '' : '<p class="setup-tip">To open Terminal, press ⌘ and Space, type “Terminal” and press Return.</p>'}</div>`

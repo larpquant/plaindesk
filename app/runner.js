@@ -1,6 +1,6 @@
 import { promisify } from 'node:util';
 import { spawn, execFile } from 'node:child_process';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { readFile, access } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -95,7 +95,10 @@ const CLAUDE_MODELS = [
   ['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'],
   ['claude-opus-5', 'Opus 5'], ['claude-sonnet-5', 'Sonnet 5'], ['claude-opus-4-8', 'Opus 4.8'], ['claude-opus-4-7', 'Opus 4.7'], ['claude-opus-4-6', 'Opus 4.6'], ['claude-sonnet-4-6', 'Sonnet 4.6'], ['claude-haiku-4-5', 'Haiku 4.5'],
   ['claude-fable-5-2', 'Fable 5.2', 'May need usage credits'], ['claude-fable-5-1', 'Fable 5.1', 'May need usage credits']];
-const GEMINI_MODELS = [['auto', 'Auto', 'Use the default Gemini model'], ['gemini-2.5-pro', 'Gemini 2.5 Pro'], ['gemini-2.5-flash', 'Gemini 2.5 Flash'], ['gemini-3-pro-preview', 'Gemini 3 Pro (preview)'], ['gemini-3-flash-preview', 'Gemini 3 Flash (preview)']];
+// Models Google offers to new keys and that the Gemini CLI knows too (ai.google.dev/gemini-api/docs/deprecations, checked 2026-12-24).
+const GEMINI_DEFAULT = 'gemini-3.5-flash-lite';
+const GEMINI_MODELS = [['auto', 'Auto', 'Use the default Gemini model'], ['gemini-3.8-flash', 'Gemini 3.8 Flash', 'More capable'], [GEMINI_DEFAULT, 'Gemini 3.5 Flash-Lite', 'Fastest, lightest on your plan'], ['gemini-3.1-pro-preview', 'Gemini 3.1 Pro (preview)', 'May need a paid plan']];
+export const geminiDefault = () => process.env.PLAINDESK_GEMINI_MODEL || GEMINI_DEFAULT;
 // Gemini works with an API key, or through the Gemini CLI once you have signed in to it with Google.
 export async function geminiSignedIn() {
   try { await access(join(homedir(), '.gemini', 'oauth_creds.json')); return true; } catch { return false; }
@@ -156,9 +159,20 @@ async function streamLocal(body, onText, chatting) {
   return answer;
 }
 
+const geminiProblems = { key: 'Google did not accept your Gemini key. Check it under AI tools in Settings.', limit: 'You have reached the limit of your Google plan for this Gemini model. Try again later or pick another model.', model: 'This Gemini model is not available to you. Pick another one.' };
+const geminiProblem = (status, body) => status === 401 || status === 403 || (status === 400 && body.includes('API_KEY_INVALID')) ? geminiProblems.key : status === 429 ? geminiProblems.limit : status === 404 ? geminiProblems.model : 'Agent service returned an error';
+// The Gemini CLI answers other programs only in a folder it trusts. Trusting one also loads the Gemini settings and .env found
+// there or above it, which can start programs or send your sign-in elsewhere. Only a folder without those is safe to trust.
+function hasGeminiSettings(project) {
+  for (let dir = project; dir !== homedir(); dir = dirname(dir)) {
+    if (['.gemini', '.env'].some(name => existsSync(join(dir, name)))) return true;
+    if (dir === dirname(dir)) break;
+  }
+  return false;
+}
 async function chat(agent, prompt, signal, planSize, onText, selectedModel, messages, cloudModel) {
   const model = selectedModel || localName();
-  const geminiModel = (cloudModel && cloudModel !== 'auto' ? cloudModel : null) || process.env.PLAINDESK_GEMINI_MODEL || 'gemini-2.5-flash-lite';
+  const geminiModel = (cloudModel && cloudModel !== 'auto' ? cloudModel : null) || geminiDefault();
   if (agent === 'gemini' && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(geminiModel)) throw new Error('Invalid Gemini model');
   if (agent === 'ollama' && !validLocal(model)) throw new Error('Invalid local model');
   const key = process.env.GEMINI_API_KEY;
@@ -181,6 +195,7 @@ async function chat(agent, prompt, signal, planSize, onText, selectedModel, mess
         messages: messages || [{ role: 'user', content: prompt }] } : { contents: [{ role: 'user', parts: [{ text: prompt }] }] })
     });
     if (agent === 'ollama' && response.status === 400) throw new Error(rejectedRequest);
+    if (agent === 'gemini' && !response.ok) throw new Error(geminiProblem(response.status, await response.text()));
     if (!response.ok || !response.body) throw new Error('Agent service returned an error');
     if (agent === 'ollama' && onText) return await streamLocal(response.body, onText, Boolean(messages));
     const reader = response.body.getReader(); let size = 0; const chunks = [];
@@ -192,7 +207,7 @@ async function chat(agent, prompt, signal, planSize, onText, selectedModel, mess
   } catch (error) {
     if (controller.signal.reason === pressureError) throw new Error(pressureError);
     if (controller.signal.aborted) throw new Error(signal?.aborted ? 'Agent run cancelled' : 'Agent run timed out');
-    if (['Agent returned incomplete output', pressureError, rejectedRequest, 'Agent service returned an error', 'Agent output exceeded limit', 'Agent returned invalid output', 'Local model unavailable or remote'].includes(error.message)) throw error;
+    if ([...Object.values(geminiProblems), 'Agent returned incomplete output', pressureError, rejectedRequest, 'Agent service returned an error', 'Agent output exceeded limit', 'Agent returned invalid output', 'Local model unavailable or remote'].includes(error.message)) throw error;
     throw new Error('Agent service unavailable');
   } finally { clearInterval(monitor); clearTimeout(timer); signal?.removeEventListener('abort', cancel); }
 }
@@ -246,6 +261,7 @@ export function runAgent({ agent, project, prompt, signal, onText, onStep, onUsa
     const finish = (error, value) => { if (settled) return; settled = true; clearTimeout(timer); signal?.removeEventListener('abort', abort); if (error) { kill(); reject(new Error(error)); } else resolve(value); };
     const abort = () => finish('Agent run cancelled');
     const env = { ...process.env }; delete env.GEMINI_API_KEY;
+    if (agent === 'gemini' && !hasGeminiSettings(project)) env.GEMINI_CLI_TRUST_WORKSPACE = 'true';
     // Change only the selected Claude child. Leave the server and other agents untouched.
     if (agent === 'claude' && claudeLogin === true) {
       delete env.ANTHROPIC_BASE_URL;
@@ -255,7 +271,7 @@ export function runAgent({ agent, project, prompt, signal, onText, onStep, onUsa
     const override = agent === 'claude' && (env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN ||
       (env.ANTHROPIC_BASE_URL && !/^https:\/\/api\.anthropic\.com\/?$/i.test(env.ANTHROPIC_BASE_URL)));
     const problem = reason => (agent === 'claude' ? 'Claude Code' : agent === 'codex' ? 'Codex' : 'Gemini') +
-      ' ' + reason + (override ? ' Check your Claude API settings or choose Claude login in a new project.' : ' Check your connection and CLI sign-in.');
+      ' ' + reason + (override ? ' Check your Claude API settings or choose Claude login in a new project.' : agent === 'gemini' ? ' Check your connection. Free Google accounts now need a key: see AI tools in Settings.' : ' Check your connection and CLI sign-in.');
     try { child = spawn(agent, args, { cwd: project, env, stdio: ['pipe', 'pipe', 'pipe'], detached: true, shell: false }); } catch { finish('Agent run failed'); return; }
     signal?.addEventListener('abort', abort, { once: true });
     if (signal?.aborted) { abort(); return; }
@@ -282,6 +298,7 @@ export function runAgent({ agent, project, prompt, signal, onText, onStep, onUsa
     });
     child.on('close', code => {
       const all = live ? [...kept, pending].join('\n') : Buffer.concat(stdout).toString('utf8');
+      if (agent === 'gemini' && code === 55) return finish('Gemini does not trust this folder, because it or a folder above it has its own Gemini settings or .env file. Open Terminal in this folder, run gemini and choose to trust it, or pick another folder.');
       if (code !== 0) {
         // Codex says why it stopped (for example "You've hit your usage limit ... try again at 3:14 PM").
         const said = agent === 'codex' && all.split('\n').map(l => { try { return JSON.parse(l); } catch { return null; } })

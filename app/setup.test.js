@@ -6,13 +6,21 @@ const state = (providers = {}, models = []) => ({ providers, models, model: 'qwe
 
 test('setup distinguishes missing software from missing sign-in and models', () => {
   const html = setupHtml({ ...state({ claude: true }), installed: { gemini: true, ollama: true, codex: false } }, esc);
-  assert.match(html, /Installed. Sign in with Google/);
   assert.match(html, /No usable local model/);
   assert.match(html, /Not found. Connect Codex/);
   assert.match(html, /may still need to sign in/);
   assert.doesNotMatch(html, /Get Ollama|@google\/gemini-cli/);
 });
 
+test('Gemini is added with a key, because Google ended the free sign-in of its command line tool', () => {
+  for (const installed of [{ gemini: true }, { gemini: false }, undefined]) {
+    const gemini = assistants({ ...state(), installed }).find(a => a.id === 'gemini'), text = JSON.stringify(gemini.steps);
+    assert.match(text, /aistudio\.google\.com\/apikey/); assert.match(text, /-s plaindesk-gemini -w"/); assert.doesNotMatch(text + gemini.note, /gemini-cli|Sign in with Google|Not found/);
+    assert.match(text, /Google may use what you send/);
+  }
+  const ready = setupHtml(state({ gemini: true }), esc).split('data-ai="gemini"')[1];
+  assert.match(ready, /Ready/); assert.doesNotMatch(ready, /sign in|undefined/);
+});
 test('says which AIs are ready', () => {
   assert.deepEqual(assistants(state({ claude: true })).map(a => [a.id, a.ready]), [['ollama', false], ['claude', true], ['codex', false], ['gemini', false]]);
   assert.equal(anyReady(state()), false);

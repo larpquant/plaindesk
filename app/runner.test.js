@@ -55,6 +55,45 @@ esac
   }
 });
 
+test('Gemini works in any plain folder, and a folder with its own Gemini settings or .env is never trusted for you', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'gemini-trust-')), { HOME, PATH, GEMINI_API_KEY, GEMINI_CLI_TRUST_WORKSPACE } = process.env;
+  try {
+    process.env.HOME = home; process.env.PATH = home + ':/usr/bin:/bin'; delete process.env.GEMINI_API_KEY; delete process.env.GEMINI_CLI_TRUST_WORKSPACE;
+    await mkdir(join(home, '.gemini')); await writeFile(join(home, '.gemini', 'oauth_creds.json'), '{}');
+    // Like the real one (0.74): in a folder that is not trusted it stops with code 55.
+    await writeFile(join(home, 'gemini'), '#!/bin/sh\nread line\n[ "$GEMINI_CLI_TRUST_WORKSPACE" = true ] || exit 55\nprintf \'{"response":"done"}\'\n', { mode: 0o755 });
+    const folder = async (...made) => { const dir = await mkdtemp(join(home, 'p-')); for (const f of made) { await mkdir(join(dir, f, '..'), { recursive: true }); await writeFile(join(dir, f), ''); } return dir; };
+    const run = project => runAgent({ agent: 'gemini', project, prompt: 'hello' });
+    assert.equal(await run(await folder('notes.txt')), 'done');
+    assert.equal(await run(home), 'done', 'your own settings in your home folder are fine');
+    for (const own of ['.env', '.gemini/settings.json']) await assert.rejects(run(await folder(own)), /does not trust this folder/, own);
+    const outer = await folder('.env', 'inner/a.txt');
+    await assert.rejects(run(join(outer, 'inner')), /does not trust this folder/, 'Gemini also looks in the folders above');
+  } finally {
+    for (const [k, v] of Object.entries({ HOME, PATH, GEMINI_API_KEY, GEMINI_CLI_TRUST_WORKSPACE })) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    await rm(home, { recursive: true, force: true });
+  }
+});
+test('a Gemini key uses a model that new keys can use, and says in plain words why Google refused', async () => {
+  const original = globalThis.fetch, { GEMINI_API_KEY, PLAINDESK_GEMINI_MODEL } = process.env, urls = [];
+  let reply;
+  try {
+    process.env.GEMINI_API_KEY = 'fixture'; delete process.env.PLAINDESK_GEMINI_MODEL;
+    globalThis.fetch = async url => { urls.push(url); return new Response(reply[1], { status: reply[0] }); };
+    const run = () => runAgent({ agent: 'gemini', project: '/tmp', prompt: 'hello', cloudModel: 'auto' });
+    reply = [200, '{"candidates":[{"content":{"parts":[{"text":"hi"}]}}]}'];
+    assert.equal(await run(), 'hi'); assert.match(urls[0], /models\/gemini-3\.5-flash-lite:generateContent$/);
+    for (const [status, body, said] of [[400, '{"error":{"details":[{"reason":"API_KEY_INVALID"}]}}', /did not accept your Gemini key/], [403, '{}', /did not accept your Gemini key/],
+      [429, '{}', /limit of your Google plan/], [404, '{}', /model is not available/], [400, '{}', /returned an error/], [503, '', /returned an error/]]) {
+      reply = [status, body]; await assert.rejects(run(), said, status + ' ' + body);
+    }
+    // Shut down by Google, or closed to people who did not use them before.
+    const offered = (await cloudModels()).gemini.map(m => m.id);
+    assert.ok(offered.includes('auto') && offered.length > 2);
+    for (const gone of ['gemini-3-pro-preview', 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']) assert.ok(!offered.includes(gone), gone);
+  } finally { globalThis.fetch = original; for (const [k, v] of Object.entries({ GEMINI_API_KEY, PLAINDESK_GEMINI_MODEL })) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+});
+
 test('uses tool-free chat requests and rejects cloud models', async () => {
   const original = globalThis.fetch, oldModel = process.env.PLAINDESK_MODEL, oldKey = process.env.GEMINI_API_KEY;
   const calls = [];

@@ -12,7 +12,7 @@ import { folderRegistry } from './folders.js';
 import { repositoryContext } from './repository.js';
 import { realpathSync, statSync } from 'node:fs';
 import { createQueue, IMAGE_NAME } from './queue.js';
-import { runAgent, localName, localModels, cloudModels, geminiSignedIn } from './runner.js';
+import { runAgent, localName, localModels, cloudModels, geminiSignedIn, geminiDefault } from './runner.js';
 import http from 'node:http';
 import { readFile, access } from 'node:fs/promises';
 import { constants } from 'node:fs';
@@ -85,7 +85,7 @@ async function workspaceSnapshot(queue) {
     models,
     cloud,
     model: models.includes(localName()) ? localName() : (models[0] || localName()),
-    geminiModel: process.env.PLAINDESK_GEMINI_MODEL || 'gemini-2.5-flash-lite'
+    geminiModel: geminiDefault(), geminiKey: Boolean(process.env.GEMINI_API_KEY)
   };
 }
 async function workspace(req, res, queue, host) {
@@ -181,7 +181,7 @@ async function workspace(req, res, queue, host) {
         [action.agent ?? 'ollama', ...(action.workers ?? [])].some(id => catalog.providers[id] !== true))
       return send(400, {error:'A project agent is unavailable. Check your team and try again.'});
     for (const request of requests) {
-      if ((['chat','chatQueue','chatRetry'].includes(request.type) || hasChoice(request)) && ['claude', 'codex', 'gemini'].includes(request.agent) && !catalog.providers[request.agent]) return send(400, {error: (request.agent === 'gemini' ? 'Gemini is signed out. Run gemini in Terminal and sign in with Google, then try again.' : 'That assistant is not installed on this Mac.')});
+      if ((['chat','chatQueue','chatRetry'].includes(request.type) || hasChoice(request)) && ['claude', 'codex', 'gemini'].includes(request.agent) && !catalog.providers[request.agent]) return send(400, {error: (request.agent === 'gemini' ? 'Gemini is not connected. Open AI tools in Settings to add it, then try again.' : 'That assistant is not installed on this Mac.')});
       if (request.model !== undefined && (typeof request.model !== 'string' || !(catalog?.models ?? await localModels()).includes(request.model))) return send(400, {error:'Local model unavailable or remote'});
       if (hasChoice(request)) {
         const offered = catalog.cloud[request.agent]?.find(m => m.id === request.cloudModel);
