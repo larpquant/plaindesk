@@ -94,7 +94,7 @@ The **Past sessions** and **Folders** pages list the newest 200 session files of
 
 Start Ollama, run `npm start` and choose a local model in Chat, or **Quick job → More options → Work with helpers → Use 2 Ollama helpers**. Local requests use 8,192 tokens of context and up to 1,200 new tokens, and unload after 15 seconds idle. On a Mac, Plaindesk stops a local request when memory pressure is high. For a lighter model: `ollama pull qwen2.5-coder:1.5b` and `PLAINDESK_MODEL=qwen2.5-coder:1.5b npm start`.
 
-Checks against a real local model: `node smoke-local.js`, `node smoke-repository.js`, `node smoke-edit.js` (add `--team` for two helpers).
+Checks against a real local model: `node app/smoke-local.js`, `node app/smoke-repository.js`, `node app/smoke-edit.js` (add `--team` for two helpers).
 
 ## Other tools
 
@@ -105,9 +105,9 @@ Claude runs with read-only tools (Read, Glob, Grep), Codex in a read-only sandbo
 
 ## macOS app
 
-With Node.js 22 or newer and Apple's command line tools (`xcode-select --install`), run `bash macos/build.sh` and open `macos/build/Plaindesk.app`. It starts Ollama if installed, opens a window on port 4280, and shows notifications for reviews and finished tasks. Closing the window (or Quit) closes Plaindesk completely, and opening it again starts fresh. If an AI is still working when you close the window, you choose: let it finish in the background (the app stays in the menu bar and tells you when it is done) or stop it. Rebuild after an update, or if Node or this folder moves.
+With Node.js 22 or newer and Apple's command line tools (`xcode-select --install`), run `bash app/macos/build.sh` and open `app/macos/build/Plaindesk.app`. It starts Ollama if installed, opens a window on port 4280, and shows notifications for reviews and finished tasks. Closing the window (or Quit) closes Plaindesk completely, and opening it again starts fresh. If an AI is still working when you close the window, you choose: let it finish in the background (the app stays in the menu bar and tells you when it is done) or stop it. Rebuild after an update, or if Node or this folder moves.
 
-To start Plaindesk at login and bring it back if it crashes or is killed, run `bash macos/keep-alive.sh` (it watches `~/Applications/Plaindesk.app`; pass another path if the app is elsewhere). Quit from the menu still quits it until the next login. Only one menu app runs at a time. `bash macos/keep-alive.sh --remove` takes it away.
+To start Plaindesk at login and bring it back if it crashes or is killed, run `bash app/macos/keep-alive.sh` (it watches `~/Applications/Plaindesk.app`; pass another path if the app is elsewhere). Quit from the menu still quits it until the next login. Only one menu app runs at a time. `bash app/macos/keep-alive.sh --remove` takes it away.
 
 Chats: Rename (or double-click the title) gives a chat a name of its own; an empty name goes back to the first message. Type `/` at the start of a message to pick a skill (from `~/.claude/skills`, `~/.claude/commands`, `~/.agents/skills`, `~/.codex/skills` and the folder's own `.claude/skills`); its instructions are sent with the message. A failed or interrupted reply has Try again.
 

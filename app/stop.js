@@ -1,5 +1,5 @@
 // Stops the copy of Plaindesk that runs, so that opening it again starts a fresh one.
-// `node stop.js` leaves it alone while an AI is working; `node stop.js --force` does not.
+// `node app/stop.js` leaves it alone while an AI is working; `node app/stop.js --force` does not.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 

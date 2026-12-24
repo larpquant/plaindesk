@@ -13,7 +13,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "start": "node start.js",
+    "start": "node app/start.js",
     "test": "node --test"
   }
 }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, chmodSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -83,8 +83,15 @@ test('PLAINDESK_OPEN=0 starts without opening the browser', async t => {
   await until(() => answers(port), () => child.text); await new Promise(r => setTimeout(r, 300));
   assert.equal(existsSync(s.log), false); assert.match(child.text, new RegExp(`127.0.0.1:${port}`));
 });
+test('people who already have chats keep the whole Plaindesk folder, not the code folder inside it', async t => {
+  const s = setup(), port = await freePort(); mkdirSync(join(s.home, 'data')); writeFileSync(join(s.home, 'data', 'projects.json'), '{}');
+  const child = s.run(t, { PORT: port, PLAINDESK_OPEN: '0' });
+  await until(() => answers(port), () => child.text);
+  const { projects } = await fetch(`http://127.0.0.1:${port}/api/workspace`, { headers: { 'X-Plaindesk': '1' } }).then(r => r.json());
+  assert.deepEqual(projects, [realpathSync(join(here, '..'))]); assert.ok(existsSync(join(projects[0], 'Start Plaindesk.command')));
+});
 test('uses its own address everywhere, so a different app on 4178 is never touched', () => {
-  for (const file of ['start.js', 'stop.js', 'server.js', 'macos/main.swift', 'docs/details.md']) {
+  for (const file of ['start.js', 'stop.js', 'server.js', 'macos/main.swift', '../docs/details.md']) {
     const text = readFileSync(join(here, file), 'utf8');
     assert.match(text, /\b4280\b/, file); assert.doesNotMatch(text, /\b4178\b/, file);
   }

@@ -1,4 +1,4 @@
-// Explicitly run with: node smoke-local.js (requires the configured local Ollama model).
+// Explicitly run with: node app/smoke-local.js (requires the configured local Ollama model).
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

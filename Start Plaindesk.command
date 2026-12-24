@@ -8,4 +8,4 @@ if ! command -v node >/dev/null; then
   open "https://nodejs.org/en/download"
   exit 1
 fi
-exec node start.js
+exec node app/start.js

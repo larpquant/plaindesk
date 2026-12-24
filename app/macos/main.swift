@@ -92,7 +92,7 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
         stop.terminationHandler = { _ in DispatchQueue.main.async { begin() } }
         do { try stop.run() } catch { begin() }
     }
-    // `node stop.js` in the Plaindesk folder: stops the running server and waits until it has saved and ended.
+    // `node stop.js` in Plaindesk's `app` folder: stops the running server and waits until it has saved and ended.
     func stopServer(force: Bool = false) -> Process? {
         guard let root = Bundle.main.object(forInfoDictionaryKey: "PlaindeskRoot") as? String,
               let node = Bundle.main.object(forInfoDictionaryKey: "PlaindeskNode") as? String else { return nil }

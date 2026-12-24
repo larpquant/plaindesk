@@ -1,4 +1,4 @@
-// Run explicitly with node smoke-edit.js. Generated code executes only after a strict whitelist.
+// Run explicitly with node app/smoke-edit.js. Generated code executes only after a strict whitelist.
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

@@ -360,7 +360,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid PORT');
   // PLAINDESK_DATA moves the saved state (chats, tasks, rules) elsewhere, for example to try a test copy.
   const data = process.env.PLAINDESK_DATA || join(homedir(), '.plaindesk');
-  const paths = process.env.PLAINDESK_PROJECTS ? process.env.PLAINDESK_PROJECTS.split(delimiter) : [...startFolders({ home: homedir(), data, app: realpathSync(dirname(root)) }), ...process.argv.slice(2)];
+  const paths = process.env.PLAINDESK_PROJECTS ? process.env.PLAINDESK_PROJECTS.split(delimiter) : [...startFolders({ home: homedir(), data, app: realpathSync(join(dirname(root), '..')) }), ...process.argv.slice(2)];
   const projects = [...new Set(paths.filter(Boolean).map(p => {
     const dir = realpathSync(p);
     if (!statSync(dir).isDirectory()) throw new Error('Expected a project directory');

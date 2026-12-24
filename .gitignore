@@ -2,7 +2,7 @@
 node_modules/
 *.log
 
-macos/build/
+app/macos/build/
 
 # Private files: keys, passwords, local data. Never commit these.
 .env
