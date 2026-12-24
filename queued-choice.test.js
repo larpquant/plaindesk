@@ -94,3 +94,12 @@ test('trying again keeps the pictures, and a choice that cannot take them change
   await wait(() => chat().status === 'ready' && calls.length === 2);
   assert.deepEqual(chat().messages[0].images, [img]);
 });
+test('Ultracode needs Claude in Agent mode', async t => {
+  const { q, id, calls, chat } = await unanswered(t, { fail: true }), before = chat();
+  assert.throws(() => q.dispatch({ type: 'chatRetry', id, agent: 'claude', cloudModel: 'opus', effort: 'ultracode' }), /Agent mode/);
+  assert.throws(() => q.dispatch({ type: 'chatRetry', id, agent: 'codex', cloudModel: 'gpt-6', effort: 'ultracode', mode: 'agent' }), /Agent mode/);
+  assert.deepEqual(chat(), before);
+  q.dispatch({ type: 'chatRetry', id, agent: 'claude', cloudModel: 'opus', effort: 'ultracode', mode: 'agent' });
+  await wait(() => chat().status === 'ready' && calls.length === 2);
+  assert.equal(calls[1].effort, 'ultracode'); assert.equal(calls[1].mode, 'agent');
+});

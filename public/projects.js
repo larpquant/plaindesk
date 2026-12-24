@@ -7,6 +7,22 @@ const kept = savedDrafts('project-draft')
 let selected, filter = 'all', form = { agent:'', workers:[], goal: kept.get('goal'), project: '', model: '', size: 3, check: 'node-check' }, pending = false, moreOpen = false
 const agents = { ollama:'Ollama', claude:'Claude Code', codex:'Codex' }
 const roles = ['Implementation', 'Edge cases', 'Verification']
+
+export function teamBoard(steps, esc) {
+  if (!steps?.length) return ''
+  let number = 0
+  return `<ol class="assignment-board" aria-label="Team tasks">${steps.map((step,index) => {
+    const role = step.role === 'plan' ? 'Lead' : step.role === 'worker' ? 'Helper ' + ++number : 'Lead'
+    const job = step.role === 'plan' ? 'Divide the work' : step.role === 'lead' ? 'Check the findings and prepare the result' : step.assignment || 'Waiting for an assignment'
+    return `<li><b>${role} · ${esc(agents[step.agent] || step.agent)}</b><span class="badge s-${esc(step.status)}">${esc(step.status)}</span>
+      ${step.files?.length ? '<p>Shared files · ' + step.files.map(esc).join(', ') + '</p>' : ''}
+      ${step.attempt ? '<small>Read only · Attempt ' + step.attempt + '</small>' : ''}
+      ${step.attempt && step.status === 'running' ? `<div>${step.review ? 'Review before handoff' : `<button data-helper="review" data-index="${index}">Review before handoff</button>`} <button data-helper="retry" data-index="${index}">Restart helper</button> <button data-helper="stop" data-index="${index}">Stop helper</button></div>` : ''}
+      ${step.attempt && step.status === 'review' ? `<pre>${esc(step.output)}</pre><button data-helper="accept" data-index="${index}">Send to lead</button> <button data-helper="discard" data-index="${index}">Withhold</button>` : ''}
+      <p>${esc(job)}</p>${step.fallback ? '<small>Using standard assignments instead.</small>' : ''}
+      ${step.status === 'failed' && step.output ? `<p>${esc(step.output)}</p>` : ''}</li>`
+  }).join('')}</ol>`
+}
 const edits = new Map(), sources = new Map(), retryText = new Map()
 const stepLabel = { planned: 'Planned', working: 'Working', review: 'Needs your yes', done: 'Done', skipped: 'Skipped', failed: 'Failed', cancelled: 'Stopped' }
 const planLabel = { planning: 'Planning', ready: 'Plan ready', working: 'Working', paused: 'Paused', done: 'Finished', stopped: 'Stopped', failed: 'Planning failed' }
@@ -47,7 +63,7 @@ export function projects(root, state, helpers) {
   if (!form.model || !models.includes(form.model)) form.model = models.includes(state.model) ? state.model : models[0] || ''
   const task = plan && state.tasks.find(t => t.id === plan.steps[plan.current]?.taskId)
   // Redraw only when something visible changed, so typing and scrolling are not interrupted.
-  const key = JSON.stringify([selected, plans.map(p => [p.id, p.status, p.current, p.error, p.steps.map(s => s.status + s.taskId)]), models, folders, state.providers, state.cloud, task?.steps?.map(s => s.status), task?.status, (task?.logs || []).reduce((n, l) => n + l.text.length, 0)])
+  const key = JSON.stringify([selected, plans.map(p => [p.id, p.status, p.current, p.error, p.steps.map(s => s.status + s.taskId)]), models, folders, state.providers, state.cloud, task?.steps?.map(s => [s.status,s.attempt,s.review]), task?.status, (task?.logs || []).reduce((n, l) => n + l.text.length, 0)])
   if (root.dataset.key === key && root.querySelector('.project-layout')) return
   root.dataset.key = key
   const active = document.activeElement, focus = root.contains(active) ? active.id : '', start = active?.selectionStart
@@ -118,7 +134,7 @@ export function projects(root, state, helpers) {
     const progress = plan.steps.length ? Math.round(doneCount / plan.steps.length * 100) : 0
     body = `<div class="project-head"><div><h2>${esc(plan.goal.length > 160 ? plan.goal.slice(0, 157).replace(/\s+\S*$/, '') + '…' : plan.goal)}</h2><p title="${esc(plan.project)}">${esc(state.folderLabels?.[plan.project] || plan.project.split('/').pop() || plan.project)} · ${esc([jobModel(state, plan.agent || 'ollama', plan, plan.model) + ' (lead)', ...(plan.workers || []).map(id => agents[id]), plan.agent && plan.agent !== 'ollama' && plan.model, plan.web && 'Web search', plan.claudeLogin && 'Claude login'].filter(Boolean).join(' · '))} · ${esc(checks[plan.check])}</p></div><span class="badge s-${esc(plan.status)}">${esc(planLabel[plan.status] || plan.status)}</span></div>
       <div class="project-body"><div class="quick-tools"><button type="button" id="copy-plan">Copy plan</button>${plan.goal.length>160?`<details><summary>Full goal</summary><p>${esc(plan.goal)}</p></details>`:''}</div><div class="project-progress" aria-label="${doneCount} of ${total} steps done"><div><b>${draft?'Review plan':'Progress'}</b><span>${draft ? total+(total===1?' step':' steps') : doneCount+' of '+total+' done'+(skipped?' · '+skipped+' skipped':'')}</span></div>${draft||!total?'':`<progress aria-label="Finished steps" max="100" value="${progress}"></progress>`}</div><p class="project-next">${esc(note)}</p>${plan.error ? `<p class="project-error">${esc(plan.error)}</p>` : ''}
-      ${task?.steps?.length ? `<div class="team-progress" aria-label="Agent progress">${task.steps.map((s,i)=>`<span class="badge s-${esc(s.status)}">${esc(agents[s.agent])} · ${s.role==='lead'?'Lead':roles[i]} · ${esc(s.status)}</span>`).join('')}</div>` : ''}
+      ${teamBoard(task?.steps, esc)}
       ${plan.steps.length || draft ? `<ol class="plan-steps">${steps}</ol>` : ''}
       ${plan.status === 'paused' ? `<label class="retry-text">What should step ${plan.current + 1} do? Add what went wrong before trying again.<textarea id="retry-text" rows="3" maxlength="2000">${esc(retryText.get(plan.id) ?? plan.steps[plan.current]?.text ?? '')}</textarea></label>` : ''}
       ${task && ['running', 'queued'].includes(task.status) ? `<details open><summary>Live output</summary><div class="task-console">${renderLogs(task)}</div></details>` : ''}
@@ -128,6 +144,7 @@ export function projects(root, state, helpers) {
   if (focus) { const el = root.querySelector('#' + focus); if (el) { el.focus(); if (start != null && el.setSelectionRange) el.setSelectionRange(start, start) } }
   for (const pre of root.querySelectorAll('.task-console pre')) pre.scrollTop = pre.scrollHeight
   const redraw = () => { if(!root.querySelector('.project-layout'))return; delete root.dataset.key; projects(root, latest(), helpers) }
+  if (task) bindHelpers(root,task.id,sync)
   const say = (text) => { const n = root.querySelector('#notice'); if (n) n.textContent = text }
   root.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { filter = b.dataset.filter; redraw() })
   if (plans.length) root.querySelector('#plan-new').onclick = () => { selected = null; filter = 'all'; redraw(); root.querySelector('#goal')?.focus() }
@@ -246,3 +263,11 @@ export function projects(root, state, helpers) {
 }
 
 export function selectPlan(id) { selected = id; filter = 'all' }
+
+export function bindHelpers(root,id,sync) {
+  for (const button of root.querySelectorAll('[data-helper]')) button.onclick = async () => {
+    button.disabled = true
+    try { await sync({ type:'helperControl', id, index:Number(button.dataset.index), op:button.dataset.helper }) }
+    finally { button.disabled = false }
+  }
+}

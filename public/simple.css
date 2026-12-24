@@ -117,6 +117,32 @@ body[data-page=chat] #workspace{max-width:none}
 body.previewing main{position:relative}
 body.previewing[data-page=chat] #workspace{margin-right:50%}
 #preview-pane{position:absolute;inset:0 0 0 auto;width:50%;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--canvas);z-index:20}
+#preview-pane .file-result{flex:1;min-height:0;overflow:auto;padding:18px;color:var(--text);background:var(--panel);overflow-wrap:anywhere}
+#preview-pane .file-result :is(pre,td){white-space:pre-wrap}
+#preview-pane .file-result canvas{max-width:100%;height:auto}
+#preview-pane [hidden]{display:none}
+#schedule-panel article{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#schedule-panel pre{white-space:pre-wrap;font:inherit}
+#schedule-panel button{margin:4px;padding:6px 10px}
+#schedule-panel summary{cursor:pointer;font-weight:600}
+.schedule-editor,.schedule-editor label{display:grid;gap:6px;min-width:0}
+.schedule-editor label,.assistant-picker label:not(.skill){justify-content:stretch}
+.assistant-picker label.skill{justify-content:flex-start}
+:is(.schedule-editor,.assistant-picker form) label{margin:0}
+.schedule-editor,.assistant-picker form{display:grid;gap:14px;margin-top:14px;max-width:560px}
+:is(.schedule-editor,.assistant-picker form) button{justify-self:start}
+:is(.schedule-editor,.assistant-picker form) [hidden]{display:none}
+#settings-page .fold>summary{font-size:17px}
+#settings-page .fold .fold{border-top:1px solid var(--line-soft);padding-top:14px;margin-top:14px}
+#settings-page .fold .fold>summary{font-size:14px;font-weight:500}
+#settings-page .fold p{margin:8px 0}
+#settings-page .fold .assistant-picker{max-height:none;background:none}
+.schedule-editor label[hidden]{display:none}
+.schedule-editor :is(input,select,textarea){min-width:0;width:100%;padding:8px;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+.assignment-board{list-style:none;margin:12px 0;padding:0;display:grid;gap:8px}
+.assignment-board li{border-left:2px solid var(--line);padding:6px 12px;overflow-wrap:anywhere}
+.assignment-board .badge{margin-left:8px}
+.assignment-board p{margin:4px 0;white-space:pre-wrap}
 body:not([data-page=chat]) #preview-pane{display:none}
 .preview-top{display:flex;align-items:center;gap:6px;flex:none;height:54px;padding:0 12px 0 16px;border-bottom:1px solid var(--line-soft)}
 .preview-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-weight:600}
@@ -127,3 +153,7 @@ body:not([data-page=chat]) #preview-pane{display:none}
 /* Pages that set no background of their own expect white, as in a browser. */
 #preview-pane iframe{flex:1;width:100%;min-height:0;border:0;background:#fff;color-scheme:light}
 @media(max-width:1000px){body.previewing[data-page=chat] #workspace{margin-right:0;visibility:hidden}#preview-pane{width:100%;border-left:0}}
+.preview-tabs{display:flex;gap:6px;overflow:auto;flex:none;padding:6px 12px;border-bottom:1px solid var(--line-soft)}
+.preview-tabs button{flex:none;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.preview-tabs button[aria-pressed=true]{background:var(--panel);border-color:var(--text)}
+#preview-pane .file-result svg{max-width:100%;height:auto}

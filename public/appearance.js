@@ -9,6 +9,9 @@
   const read = key => { try { return localStorage.getItem(key) } catch { return null } }
   const theme = read('plaindesk:theme')
   root.dataset.theme = ['light', 'dark'].includes(theme) ? theme : 'system'
+  const accent = read('plaindesk:accent'), width = read('plaindesk:width')
+  root.dataset.accent = ['blue', 'plum', 'earth'].includes(accent) ? accent : 'green'
+  root.dataset.width = ['narrow', 'wide'].includes(width) ? width : 'standard'
   root.toggleAttribute('data-rail', read('plaindesk:rail') === 'true')
   root.toggleAttribute('data-quiet', read('plaindesk:quiet') === 'true')
   apply()

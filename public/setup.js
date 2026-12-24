@@ -16,7 +16,20 @@ const LIST = [
 ]
 const isReady = (state, id) => id === 'ollama' ? Boolean(state?.models?.length) : state?.providers?.[id] === true
 
-export const assistants = state => LIST.map(a => ({ id: a.id, name: a.name, note: a.note, signIn: a.signIn, ready: isReady(state, a.id), steps: a.steps(state) }))
+export const assistants = state => LIST.map(item => {
+  const { id, name, signIn } = item
+  const ready = isReady(state, id), installed = state?.installed?.[id]
+  let note = item.note, steps = item.steps(state)
+  if (!ready && installed && id === 'gemini') {
+    note = 'Installed. Sign in with Google to start.'
+    steps = [{ text: 'Open Terminal, enter this and follow the sign-in steps.', command: signIn }]
+  } else if (!ready && installed && id === 'ollama') {
+    note = 'Installed. No usable local model found.'
+    steps = [{ text: 'Open Ollama and press “Check again”. If no model appears, download one below.' }, steps[1]]
+  } else if (!ready && installed === false) note = 'Not found. ' + note
+  else if (ready && signIn && id !== 'gemini') note = 'Installed. You may still need to sign in.'
+  return { id, name, note, signIn, ready, steps }
+})
 export const anyReady = state => LIST.some(a => isReady(state, a.id))
 // The AI to start with: free and private first. `allowed` limits it to the ones a page can use.
 export const bestAssistant = (state, allowed = LIST.map(a => a.id)) => LIST.find(a => allowed.includes(a.id) && isReady(state, a.id))?.id ?? null

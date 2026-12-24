@@ -76,10 +76,10 @@ body[data-page=project-mode] #workspace .project-main { border-radius: 21px; box
 #workspace :is(.project-form,section.composer)>.row { display: flex; align-items: center; gap: 24px; padding: 2px 0; border: 0; margin: 0 }
 #workspace :is(.project-form,section.composer)>.row :is(small,#privacy) { flex: 1 1 195px; font-size: 13px; line-height: 1.55; color: var(--muted); margin: 0 }
 #workspace .more-box { border-top: 1px solid var(--line-soft); padding: 17px 0 0; margin: 0 }
-#workspace .more-box>summary, .advanced-pages>summary { display: flex; align-items: center; list-style: none; font-size: 14px; color: var(--sub); font-weight: 500; gap: 10px; cursor: pointer }
-:is(.more-box,.advanced-pages,.setup-ai)>summary::-webkit-details-marker { display: none }
-:is(.more-box,.advanced-pages)>summary::before { content: ""; width: 7px; height: 7px; border: 1.5px solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform var(--fast) var(--ease); margin-inline: 2px }
-:is(.more-box,.advanced-pages)[open]>summary::before { transform: rotate(45deg) }
+#workspace .more-box>summary, .advanced-pages>summary, .fold>summary { display: flex; align-items: center; list-style: none; font-size: 14px; color: var(--sub); font-weight: 500; gap: 10px; cursor: pointer }
+:is(.more-box,.advanced-pages,.setup-ai,.fold)>summary::-webkit-details-marker { display: none }
+:is(.more-box,.advanced-pages,.fold)>summary::before { content: ""; width: 7px; height: 7px; border: 1.5px solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform var(--fast) var(--ease); margin-inline: 2px }
+:is(.more-box,.advanced-pages,.fold)[open]>summary::before { transform: rotate(45deg) }
 #workspace .more-box[open]>:not(summary) { margin-top: 18px }
 #workspace .more-box .check { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px }
 #workspace :is(.project-form,section.composer) .aside-link { color: var(--muted); margin: 0; font-size: 13px; padding: 0; text-align: left }
@@ -201,7 +201,7 @@ body[data-page=settings] #view #settings-page>section { margin-bottom: 0; border
 .setup-list .setup-foot { margin-top: 16px }
 .setup-foot span { font-size: 13px; color: var(--muted) }
 .setup-list .setup-tip { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5 }
-#settings-page .advanced-pages>summary { color: var(--text); font-size: 17px; font-weight: 600 }
+#settings-page :is(.advanced-pages,.fold)>summary { color: var(--text); font-size: 17px; font-weight: 600 }
 #settings-page .advanced-pages label { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin: 16px 0 0 }
 #settings-page .advanced-pages select { width: auto; min-width: 0 }
 #settings-page .page-links { gap: 6px; grid-template-columns: repeat(2,minmax(0,1fr)) }

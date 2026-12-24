@@ -4,7 +4,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 NODE="$(command -v node)"
 APP="$ROOT/macos/build/Plaindesk.app"
 mkdir -p "$APP/Contents/MacOS"
-swiftc "$ROOT/macos/main.swift" -o "$APP/Contents/MacOS/Plaindesk" -framework AppKit -framework UserNotifications -framework WebKit
+swiftc "$ROOT/macos/main.swift" -o "$APP/Contents/MacOS/Plaindesk" -framework AppKit -framework UserNotifications -framework WebKit -framework PDFKit
 ICONSET="$(mktemp -d)/AppIcon.iconset"
 mkdir -p "$APP/Contents/Resources"
 swift "$ROOT/macos/icon.swift" "$ICONSET"

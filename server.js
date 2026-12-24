@@ -1,3 +1,13 @@
+import { organize } from './tidy.js';
+import { providerService } from './connections.js';
+import { acpService } from './acp.js';
+import { remoteService } from './sharing.js';
+import { messenger } from './messengers.js';
+const bots = new Map(['telegram','slack','discord'].map(name=>['/api/'+name,messenger(name)]));
+const remote = remoteService();
+const acp = acpService();
+const compatible = providerService();
+import { documentAction } from './documents.js';
 import { folderRegistry } from './folders.js';
 import { repositoryContext } from './repository.js';
 import { realpathSync, statSync } from 'node:fs';
@@ -21,7 +31,7 @@ import { sessionFiles } from './sessions.js';
 import { listSkills } from './skills.js';
 import { saveChat } from './export-chat.js';
 import { startFolders, toolFolders } from './starter.js';
-import { createPreviews } from './preview.js';
+import { createPreviews, readResult } from './preview.js';
 import { mkdirSync, writeFileSync, readFileSync, chmodSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
@@ -29,6 +39,9 @@ const exec = promisify(execFile);
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
 const files = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/icons.svg': ['icons.svg', 'image/svg+xml'] };
 files['/chat.js'] = ['chat.js', 'text/javascript; charset=utf-8'];
+files['/assistants.js'] = ['assistants.js', 'text/javascript; charset=utf-8'];
+for (const file of ['documents.js', 'table.js', 'calendar.js', 'connections.js']) files['/' + file] = [file, 'text/javascript; charset=utf-8'];
+files['/schedules.js'] = ['schedules.js', 'text/javascript; charset=utf-8'];
 files['/projects.js'] = ['projects.js', 'text/javascript; charset=utf-8'];
 files['/theme.css'] = ['theme.css', 'text/css; charset=utf-8'];
 for (const file of ['palette.js','hub.js','git.js','appearance.js','model-choice.js', 'job-choice.js','landscape.js','suggestions.js']) files['/'+file] = [file, 'text/javascript; charset=utf-8'];
@@ -60,12 +73,14 @@ export function lightTasks(tasks) {
     ...(Array.isArray(t.steps) ? { steps: t.steps.map(x => ({ role: x?.role, agent: x?.agent, status: x?.status, ...(x?.fallback ? { fallback: true } : {}) })) } : {}) });
 }
 async function workspaceSnapshot(queue) {
-  const [codex, claude, models, cloud, geminiCli] = await Promise.all([installed('codex'), installed('claude'), localModels(), cloudModels(), installed('gemini').then(ok => ok && geminiSignedIn())]);
+  const [codex, claude, models, cloud, gemini, ollama] = await Promise.all([installed('codex'), installed('claude'), localModels(), cloudModels(), installed('gemini'), installed('ollama')]);
+  const geminiCli = gemini && await geminiSignedIn();
   const snap = queue.snapshot();
   return {
     ...snap, ...(Array.isArray(snap.tasks) ? { tasks: lightTasks(snap.tasks) } : {}),
     folderLabels:queue.registry?.labels, canPickFolder:!!queue.registry,
     projectAgents: ['ollama', 'claude', 'codex'],
+    installed: { codex, claude, gemini, ollama },
     providers: {codex, claude, ollama: models.length > 0, gemini: Boolean(process.env.GEMINI_API_KEY) || geminiCli, freebuff:true},
     models,
     cloud,
@@ -85,10 +100,23 @@ async function workspace(req, res, queue, host) {
     let length = 0;
     for await (const chunk of req) {
       length += chunk.length;
-      if (length > 128000) return send(413, {error:'Request too large'});
+      if (length > (req.url === '/api/documents' ? 11200000 : req.url === '/api/compatible' ? 5700000 : 128000)) return send(413, {error:'Request too large'});
       chunks.push(chunk);
     }
     const action = JSON.parse(Buffer.concat(chunks).toString());
+    if (bots.has(req.url)) return send(200, await bots.get(req.url)(action));
+    if (req.url === '/api/remote') return send(200, await remote(action));
+    if (req.url === '/api/acp') return send(200, await acp(action, queue.snapshot().projects));
+    if (req.url === '/api/compatible') return send(200, await compatible(action));
+    if (req.url === '/api/documents' && action.type === 'organize') return send(200, organize(queue.snapshot().projects, action));
+    if (req.url === '/api/documents') return send(200, documentAction(process.env.PLAINDESK_DOWNLOADS || join(homedir(), 'Downloads'), action));
+    if (req.url === '/api/schedules') {
+      if (action.type !== 'schedule' || !queue.schedule) return send(400, { error: 'Schedules unavailable.' });
+      if (action.op === 'save' && (!action.provider || action.provider === 'ollama') && !(await localModels()).includes(action.model)) return send(400, { error: 'Choose an available local model.' });
+      if (action.op === 'save' && ['claude','codex'].includes(action.provider) && !await installed(action.provider))
+        return send(400, { error: 'Install the selected AI first.' });
+      return send(200, { jobs: queue.schedule(action) });
+    }
     if (action.type === 'pickFolder' && queue.registry) {
       const picked = await queue.registry.pick();
       if (picked) queue.addProject(picked);
@@ -157,7 +185,8 @@ async function workspace(req, res, queue, host) {
       if (request.model !== undefined && (typeof request.model !== 'string' || !(catalog?.models ?? await localModels()).includes(request.model))) return send(400, {error:'Local model unavailable or remote'});
       if (hasChoice(request)) {
         const offered = catalog.cloud[request.agent]?.find(m => m.id === request.cloudModel);
-        if (!offered || offered.off || (request.effort !== undefined && !offered.efforts.includes(request.effort))) return send(400, {error:'Choose a model and effort this assistant offers.'});
+        const ultracode = request.effort === 'ultracode' && offered?.ultracode && request.mode === 'agent' && ['chat','chatQueue','chatRetry'].includes(request.type);
+        if (!offered || offered.off || (request.effort !== undefined && !ultracode && !offered.efforts.includes(request.effort))) return send(400, {error:'Choose a model and effort this assistant offers.'});
       }
       // The helper model must be one this Mac offers too.
       const h = ['chat','chatQueue','chatRetry'].includes(request.type) ? request.helper : undefined;
@@ -201,7 +230,7 @@ export function createServer(queue) {
     if (err?.code !== 'ECONNRESET') console.error('Request failed:', req.method, String(req.url).split('?')[0], err?.code || err?.message);
     if (res.headersSent || res.destroyed) res.destroy();
     else res.writeHead(500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'Something went wrong' + (err?.code ? ' (' + err.code + ')' : '') + '. Try again.' }));
-  })).on('close', () => previews.close());
+  })).on('close', () => { previews.close(); for (const bot of bots.values()) bot({op:'shutdown'}); remote({op:'disable'}); });
   async function handle(req, res) {
     res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-src http://127.0.0.1:*; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -210,7 +239,7 @@ export function createServer(queue) {
     const validHost = /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(host);
     const origin = req.headers.origin;
     if (!validHost || (origin && origin !== `http://${host}`) || (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site']))) { res.writeHead(403).end(); return; }
-    if (req.url === '/api/workspace') return workspace(req, res, queue, host);
+    if (req.url === '/api/workspace' || ((bots.has(req.url) || ['/api/documents', '/api/schedules', '/api/compatible', '/api/acp', '/api/remote'].includes(req.url)) && req.method === 'POST')) return workspace(req, res, queue, host);
     if (req.url === '/api/upload') return upload(req, res, queue, host);
     if ((req.url || '').startsWith('/api/upload?')) {
       // A picture added to a chat, shown back in the chat.
@@ -251,6 +280,17 @@ export function createServer(queue) {
         const result = await listSources(project);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(result));
       } catch { res.writeHead(500).end(); }
+      return;
+    }
+    if (path === '/api/result') {
+      if (req.headers['x-plaindesk'] !== '1' || !queue) { res.writeHead(403).end(); return; }
+      const params = new URL(req.url, 'http://localhost').searchParams;
+      const info = params.get('info') === '1';
+      const result = await readResult(queue.snapshot(), params.get('chat'), params.get('file'), info);
+      if (!result) { res.writeHead(404).end(); return; }
+      res.setHeader('X-File-Version', result.version);
+      if (info) return res.writeHead(204).end();
+      res.writeHead(200, { 'Content-Type': result.type }).end(result.bytes);
       return;
     }
     if (path === '/api/preview') {
@@ -297,6 +337,16 @@ export function createServer(queue) {
     try { const body = await readFile(join(root, file[0])); res.writeHead(200, { 'Content-Type': file[1] }).end(body); } catch { res.writeHead(404).end(); }
   }
 }
+export function workspaceBridge(current, registry, data) {
+  return {
+    registry, addProject: path => current().addProject(path),
+    snapshot: () => current().snapshot(),
+    dispatch: action => current().dispatch(action),
+    schedule: action => current().schedule(action),
+    usage: () => current().usage(), alerts: () => current().alerts(), checkClaude: model => current().checkClaude(model),
+    sessionIds: () => current().sessionIds(), uploads: join(data, 'uploads')
+  };
+}
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // A Gemini key saved in the macOS Keychain (service "plaindesk-gemini") is used when none is set in the environment.
   if (!process.env.GEMINI_API_KEY && process.platform === 'darwin') {
@@ -321,13 +371,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     ? folderRegistry(join(data, 'projects.json')) : null;
   if (registry) projects.push(...Object.keys(registry.labels));
   let queue;
-  const server = createServer({
-    registry, addProject: path => queue.addProject(path),
-    snapshot: () => queue.snapshot(),
-    dispatch: action => queue.dispatch(action),
-    usage: () => queue.usage(), alerts: () => queue.alerts(), checkClaude: model => queue.checkClaude(model),
-    sessionIds: () => queue.sessionIds(), uploads: join(data, 'uploads')
-  });
+  const server = createServer(workspaceBridge(() => queue, registry, data));
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
     queue?.close();
     server.close();

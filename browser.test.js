@@ -821,3 +821,99 @@ test('menus stay open while you press a button in them, also in Safari and the M
   await press('.model-button'); await page.locator('#chat-draft').focus(); await page.waitForSelector('.model-menu', { state: 'detached' });
   await press('.model-button'); await page.mouse.click(700, 60); await page.waitForSelector('.model-menu', { state: 'detached' });
 });
+
+const withTeams = { claude: [{ id: 'claude-x', name: 'Claude X', efforts: ['low', 'high', 'xhigh', 'max'], ultracode: true }, { id: 'claude-old', name: 'Claude Old', efforts: ['low', 'high'] }], codex: [], gemini: [] };
+test('a PDF in the Mac shell is passed as document bytes only on request', { skip }, async t => {
+  const chat = { id: 'c1', title: 'Review PDF', agent: 'claude', project: '/work/site', status: 'ready',
+    messages: [{ role: 'user', content: 'Review PDF' }, { role: 'assistant', content: 'Saved',
+      work: { id: 'result', status: 'done', files: [{ path: 'out.pdf', status: 'A' }], diff: '' } }] };
+  const { page } = await open(t, '#chat', fake({ chats: [chat] }));
+  const bytes = Buffer.from('%PDF-1.7\n');
+  await page.route('**/api/result?**', route => route.fulfill({ contentType: 'application/pdf', body: bytes }));
+  await page.evaluate(() => {
+    window.pdfData = [];
+    window.webkit = { messageHandlers: { previewPDF: { postMessage: data => window.pdfData.push(data) } } };
+  });
+  await page.click('.recent');
+  await page.click('#chat-preview');
+  await page.waitForSelector('.file-result button');
+  assert.deepEqual(await page.evaluate(() => window.pdfData), []);
+  await page.click('.file-result button');
+  await page.waitForFunction(() => window.pdfData.length);
+  assert.deepEqual(await page.evaluate(() => window.pdfData), [bytes.toString('base64')]);
+});
+
+test('a phone user saves display settings and attaches a reusable skill without sending a prompt', { skip }, async t => {
+  const { page, sent, go } = await open(t, '#settings', fake(), { width: 390 });
+  await page.selectOption('#accent-choice', 'plum');
+  await page.selectOption('#width-choice', 'wide');
+  await page.reload();
+  await page.waitForSelector('html[data-accent=plum][data-width=wide]');
+  await page.getByText('Assistant skills', { exact: true }).click();
+  await page.selectOption('#assistant-skills select', { label: 'Create a skill…' });
+  await page.fill('#assistant-skills input[type=text]', 'Check dates');
+  await page.fill('#assistant-skills textarea', 'Include the year.');
+  await page.click('#assistant-skills button');
+  await go('chat');
+  await page.click('#assistants');
+  await page.selectOption('#assistant-list', { label: 'Create your own…' });
+  await page.fill('#assistant-name', 'Editor');
+  await page.fill('#assistant-rules', 'Keep my style.');
+  await page.selectOption('#assistant-ai', 'claude');
+  await page.locator('dialog.assistant-picker').getByRole('checkbox', { name: 'Check dates', exact: true }).check();
+  await page.click('#assistant-save');
+  await page.click('#assistant-close');
+  await page.click('#assistants');
+  await page.selectOption('#assistant-list', { label: 'Editor' });
+  assert.equal(await page.inputValue('#assistant-ai'), 'claude');
+  assert.ok(await page.locator('dialog.assistant-picker').getByRole('checkbox', { name: 'Check dates', exact: true }).isChecked());
+  assert.ok(await page.locator('dialog.assistant-picker').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await page.click('#assistant-use');
+  assert.match(await page.inputValue('#chat-draft'), /Keep my style\.\s+Check dates\s+Include the year\./);
+  assert.equal(sent.length, 0);
+});
+
+test('phone access and messengers find the local model when Settings is the first page you open', { skip }, async t => {
+  const { page, state } = await open(t, '#settings', fake({ models: ['local-a'] }));
+  await page.waitForSelector('#your-ais .badge.green');
+  await page.getByText('More connections', { exact: true }).click();
+  await page.getByText('Private messages', { exact: true }).click();
+  await page.locator('#bot-telegram').evaluate(el => { el.closest('details').open = true; });
+  await page.waitForFunction(() => document.querySelector('#bot-telegram select')?.value === 'local-a');
+  assert.ok(await page.locator('#bot-telegram form').isVisible(), 'the form to turn it on is offered');
+  await page.fill('#bot-telegram input[type=password]', 'typed');
+  state.models = ['local-a', 'local-b'];
+  await page.getByRole('button', { name: 'Check again' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('#bot-telegram option').length === 2);
+  assert.equal(await page.inputValue('#bot-telegram input[type=password]'), 'typed', 'what you typed stays');
+});
+
+test('Ultracode is the last stop for Claude, turns on Agent mode by itself and lasts for this chat', { skip }, async t => {
+  const { page, sent, state } = await open(t, '#chat', fake({ cloud: withTeams, chats: [] }), { act: async (a, s) => reply(a, s), storage: { 'chat-pick': JSON.stringify({ who: 'claude', model: 'claude-x', effort: 'max' }) } });
+  const chips = () => page.locator('.chat-compose').innerText(), effort = () => page.locator('.effort-button').innerText();
+  await page.locator('.effort-button').click(); await page.keyboard.press('End');
+  assert.equal(await effort(), 'Ultracode'); assert.match(await page.locator('.effort-level').innerText(), /Agent mode/);
+  await page.keyboard.press('Enter'); await page.waitForSelector('.model-menu', { state: 'detached' });
+  assert.match(await chips(), /Agent mode/);
+  await page.locator('.effort-button').click(); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('Enter'); await page.waitForSelector('.model-menu', { state: 'detached' });
+  assert.equal(await effort(), 'Max'); assert.doesNotMatch(await chips(), /Agent mode/);
+  await page.locator('.effort-button').click(); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await page.waitForSelector('.model-menu', { state: 'detached' });
+  await page.locator('[data-off=agent]').click(); assert.equal(await effort(), 'Extra high'); assert.doesNotMatch(await chips(), /Agent mode/);
+  await page.locator('.effort-button').click(); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await page.waitForSelector('.model-menu', { state: 'detached' });
+  await page.fill('#chat-draft', 'fix it all'); await page.keyboard.press('Enter'); await page.waitForSelector('.msg.assistant');
+  assert.equal(sent.at(-1).effort, 'ultracode'); assert.equal(sent.at(-1).mode, 'agent'); assert.equal(sent.at(-1).edit, undefined);
+  Object.assign(state.chats[0], { effort: 'ultracode', mode: 'agent' });
+  assert.equal(await effort(), 'Ultracode');
+  await page.locator('.new-chat').click(); await page.waitForSelector('.starters');
+  assert.equal(await effort(), 'Extra high'); assert.doesNotMatch(await chips(), /Agent mode/);
+  await page.locator('.recent').click(); await page.waitForSelector('.msg.assistant'); assert.equal(await effort(), 'Ultracode');
+});
+test('Ultracode is not offered side by side or by a model without it', { skip }, async t => {
+  const { page } = await open(t, '#chat', fake({ cloud: withTeams }), { storage: { 'chat-pick': JSON.stringify({ who: 'claude', model: 'claude-old', effort: 'low' }) } });
+  await page.locator('.effort-button').click(); await page.keyboard.press('End'); assert.equal(await page.locator('.effort-button').innerText(), 'High'); await page.keyboard.press('Enter');
+  await page.locator('.model-button').click(); await page.locator('[data-model="claude-x"]').click();
+  await page.locator('.effort-button').click(); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await page.waitForSelector('.model-menu', { state: 'detached' });
+  await page.locator('[data-menu=opts]').click(); await page.locator('#chat-side').click();
+  assert.equal(await page.locator('.effort-button').first().innerText(), 'Extra high');
+  await page.locator('.effort-button').first().click(); await page.keyboard.press('End'); assert.equal(await page.locator('.effort-button').first().innerText(), 'Max');
+});

@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync, chmodSync, existsSy
 import { dirname, isAbsolute, basename, join } from 'node:path';
 import { snapshotTree, changedFiles, treeDiff, undoWork } from './work.js';
 import { randomUUID } from 'node:crypto';
+import { schedules } from './schedules.js';
 import { homedir } from 'node:os';
 import { findSkill, skillMessage } from './skills.js';
 
@@ -106,12 +107,19 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
   const pendingAsks = new Map();
   const agentNames = { ollama: 'Local model', claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini' };
   const active = new Map();
+  const helperControls = new Map();
   let closed = false;
+  const jobs = Array.isArray(saved.jobs) ? saved.jobs : [];
+  const tools = Array.isArray(saved.tools) ? saved.tools : [];
+  let connections = Array.isArray(saved.connections) ? saved.connections : [];
+  const calendar = schedules(jobs, allowed, runAgent, persist, Date.now, {
+    session: runSession, chat: id => chats.find(c => c.id === id)
+  });
   function persist() {
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     const tmp = `${file}.${randomUUID()}.tmp`;
     const newest = list => list.sort((a, b) => (b.created || 0) - (a.created || 0));
-    writeFileSync(tmp, JSON.stringify({ memory: { ...allMemory, ...memory }, rules, usage: { runs, claude: claudeLimits, sessions: ownSessions }, tasks: newest([...tasks, ...hiddenTasks]), chats: newest([...chats, ...hiddenChats]), plans: newest([...plans, ...hiddenPlans]) }), { mode: 0o600, flag: 'wx' });
+    writeFileSync(tmp, JSON.stringify({ jobs, connections, tools, memory: { ...allMemory, ...memory }, rules, usage: { runs, claude: claudeLimits, sessions: ownSessions }, tasks: newest([...tasks, ...hiddenTasks]), chats: newest([...chats, ...hiddenChats]), plans: newest([...plans, ...hiddenPlans]) }), { mode: 0o600, flag: 'wx' });
     chmodSync(tmp, 0o600); renameSync(tmp, file);
   }
   // Save from background work. A full disk must not stop the app and the agents it runs; returns what went wrong.
@@ -182,10 +190,12 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
         for(const m of matches) log('Repository',m.path+':'+m.line+' · '+m.reason+'\n');
         return withRepository(prompt,task.repository);
       }
+      const controls = new Map();
+      if (workers.length) helperControls.set(task.id, controls);
       const generate = input => {
         const args = { project, agent, prompt:input, signal, write:write && !task.planId && !task.targets && agent === 'codex', ...(task.model && (agent === 'ollama' || workers.length) ? {model:task.model} : {}) };
         return workers.length
-          ? delegate({ ...args, workers, reviewed: Boolean(task.planId), runAgent:invoke, onProgress(steps) {
+          ? delegate({ ...args, workers, controls, files:task.targets || [], reviewed: Boolean(task.planId), runAgent:invoke, onProgress(steps) {
               if (task.status === 'running') { task.steps = steps; save(); }
             } })
           : invoke(args);
@@ -223,6 +233,7 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
       if (!signal.aborted) { task.status = 'failed'; task.output = String(err?.message || err); }
     } finally {
       task.updated = Date.now();
+      helperControls.delete(task.id);
       active.delete(task);
       advancePlans();
       save();
@@ -258,10 +269,26 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
     const onAsk = q => new Promise(resolve => {
       const item = { id: randomUUID(), title: String(q?.title || 'Use a tool').slice(0, 200), detail: String(q?.detail || '').slice(0, 4000), note: String(q?.note || '').slice(0, 500), status: 'waiting' };
       reply.asks ??= [];
+      // Never discard a question while a helper is waiting for the answer.
+      if (reply.asks.length >= 40) {
+        const answered = reply.asks.findIndex(a => a.status !== 'waiting');
+        if (answered < 0) return resolve(false);
+        reply.asks.splice(answered, 1);
+      }
       reply.asks.push(item);
+      const connected = typeof q?.tool === 'string' && q.tool.startsWith('mcp__');
+      if (connected) {
+        item.connected = true;
+        item.detail = 'This connected tool may share information outside this folder.';
+        let tool = tools.find(entry => entry.name === q.tool);
+        if (!tool && tools.length < 200 && /^mcp__[\w.-]{1,100}__[\w.-]{1,100}$/.test(q.tool)) {
+          tool = { name: q.tool, blocked: false };
+          tools.push(tool);
+        }
+        if (!tool || tool.blocked) { item.status = 'denied'; return resolve(false); }
+      }
       // "Allow everything" is on for this chat: say yes at once, but keep the record so you can see what ran.
-      if (c.allowAll === true) { item.status = 'allowed'; item.auto = true; while (reply.asks.length > 40) reply.asks.shift(); c.updated = Date.now(); return resolve(true); }
-      while (reply.asks.length > 40) reply.asks.shift();
+      if (!connected && c.allowAll === true) { item.status = 'allowed'; item.auto = true; c.updated = Date.now(); return resolve(true); }
       const off = () => done(false);
       function done(ok, auto) {
         if (item.status !== 'waiting') return;
@@ -274,7 +301,7 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
       }
       if (controller.signal.aborted) return done(false);
       controller.signal.addEventListener('abort', off, { once: true });
-      pendingAsks.set(item.id, { chat: c.id, done });
+      pendingAsks.set(item.id, { chat: c.id, done, tool: connected ? q.tool : null, detail: connected ? q.detail : null });
       c.updated = Date.now();
     });
     let before;
@@ -332,6 +359,7 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
       const sessionCall = async text => {
         const resume = c.session?.agent === agent && typeof c.session.id === 'string';
         const run = (body, again) => runSession({ agent, project: c.project, prompt: body, images: first ? images : [], mode: working ? 'agent' : 'read',
+          ...(working && agent === 'claude' ? { connections: connections.filter(item => item.enabled) } : {}),
           ...(again ? {} : resume ? { sessionId: c.session.id, resume: true, ...(c.session.fork ? { fork: true } : {}) } : {}),
           ...(c.web ? { web: true } : {}), ...(c.cloudModel ? { cloudModel: c.cloudModel } : {}), ...(c.effort ? { effort: c.effort } : {}),
           signal: controller.signal, onText: grow, onStep: step, onAsk, onSession: keep });
@@ -544,7 +572,14 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
     }
     dispatch({ type: 'chat', id: c.id, prompt, ...lastSettings(c), ...(next ? { web: next.web === true } : {}), ...(next?.images?.length ? { images: next.images } : {}) });
   }
-  function snapshot() { return structuredClone({ projects, memory, rules: Object.fromEntries(projects.filter(p => rules[p]).map(p => [p, rules[p]])), tasks, chats, plans }); }
+  function snapshot() {
+    const data = structuredClone({ projects, connections, tools, memory, rules: Object.fromEntries(projects.filter(p => rules[p]).map(p => [p, rules[p]])), tasks, chats, plans });
+    if (pendingAsks.size) for (const chat of data.chats) for (const item of chat.messages.at(-1)?.asks || []) {
+      const detail = pendingAsks.get(item.id)?.detail;
+      if (detail) item.detail += '\n' + detail;
+    }
+    return data;
+  }
   function checkImages(images, agent) {
     if (!Array.isArray(images) || images.length > 8 || images.some(n => typeof n !== 'string' || !IMAGE_NAME.test(n) || !existsSync(join(uploads, n)))) throw Error('A picture is missing. Add it again.');
     if (images.length && (!runSession || !['claude', 'codex'].includes(agent))) throw Error('Pictures work with Claude Code and Codex.');
@@ -561,6 +596,7 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
     const { id, project, model, prompt, agent = 'ollama', cloudModel, effort, pair } = action;
     if (!Object.hasOwn(agentNames, agent) || (agent !== 'ollama' && model !== undefined)) throw Error('Choose who to talk to.');
     if ((cloudModel !== undefined || effort !== undefined) && (!['claude', 'codex', 'gemini'].includes(agent) || (agent === 'gemini' && effort !== undefined) || (cloudModel !== undefined && !/^[a-z0-9][a-z0-9.-]{0,60}$/.test(String(cloudModel))) || (effort !== undefined && !/^[a-z]{2,12}$/.test(String(effort))))) throw Error('Choose a model and effort this assistant offers.');
+    if (effort === 'ultracode' && (agent !== 'claude' || action.mode !== 'agent')) throw Error('Ultracode works with Claude in Agent mode.');
     if (pair !== undefined && (typeof pair !== 'string' || !/^[\w-]{8,64}$/.test(pair))) throw Error('Could not start the side-by-side chat.');
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 8000 || (model !== undefined && (typeof model !== 'string' || !model || model.length > 200))) throw Error('Write a message of up to 8,000 characters.');
     let c;
@@ -609,7 +645,35 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
   }
   function dispatch(action) {
     if (closed || !action || typeof action !== 'object') throw new Error('Invalid action');
-    if (action.type === 'save') {
+    if (action.type === 'helperControl') {
+      const change = helperControls.get(action.id)?.get(action.index);
+      if (!change?.(action.op)) throw Error('That helper is no longer available.');
+      return snapshot();
+    }
+    if (action.type === 'connection') {
+      const { name, port, op, consent } = action;
+      const previous = connections, entry = connections.find(item => item.name === name);
+      if (chats.some(c => c.agent === 'claude' && c.mode === 'agent' && c.status === 'running'))
+        throw Error('Stop active Claude agents before changing connections.');
+      if (op === 'add' && !entry && connections.length < 20 && typeof name === 'string' &&
+          /^[a-z][a-z0-9-]{0,30}$/.test(name) && Number.isInteger(port) && port >= 1024 && port <= 65535)
+        connections = [...connections, { name, port, enabled:false }];
+      else if (entry && op === 'remove') connections = connections.filter(item => item !== entry);
+      else if (entry && (op === 'disable' || (op === 'enable' && consent === true)))
+        connections = connections.map(item => item === entry ? { ...item, enabled:op === 'enable' } : item);
+      else throw Error('Use a unique lowercase name and a local port between 1024 and 65535. Confirm before enabling.');
+      try { persist(); } catch (error) { connections = previous; throw error; }
+      return snapshot();
+    }
+    if (action.type === 'toolPolicy') {
+      const entry = tools.find(tool => tool.name === action.name);
+      if (!entry || typeof action.blocked !== 'boolean') throw Error('Unknown connected tool.');
+      const previous = entry.blocked;
+      entry.blocked = action.blocked;
+      try { persist(); } catch (error) { entry.blocked = previous; throw error; }
+      if (entry.blocked) for (const pending of pendingAsks.values()) if (pending.tool === entry.name) pending.done(false);
+      return snapshot();
+    } else if (action.type === 'save') {
       if (!allowed.has(action.project) || typeof action.text !== 'string' || action.text.length > 12000 || typeof action.previous !== 'string' || action.previous !== (memory[action.project] || '')) throw new Error('Invalid or stale memory');
       memory[action.project] = action.text; persist();
     } else if (action.type === 'rules') {
@@ -796,7 +860,7 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
       if (!c || typeof action.on !== 'boolean') throw Error('This conversation no longer exists.');
       if (action.on && c.agent !== 'claude') throw Error('Allow everything is for Claude Code in agent mode.');
       if (action.on) c.allowAll = true; else delete c.allowAll;
-      if (action.on) for (const [, q] of pendingAsks) if (q.chat === c.id) q.done(true, true);
+      if (action.on) for (const [, q] of pendingAsks) if (q.chat === c.id && !q.tool) q.done(true, true);
       c.updated = Date.now();
     } else if (action.type === 'chatUndoWork') {
       const c = chats.find(x => x.id === action.id);
@@ -931,7 +995,7 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
   const alerts = () => ({
     // For closing and restarting: which process this is, and whether an AI would be cut off.
     pid: process.pid,
-    busy: tasks.some(t => ['running', 'queued'].includes(t.status)) || chatRuns.size > 0 || planRuns.size > 0,
+    busy: calendar.busy() || tasks.some(t => ['running', 'queued'].includes(t.status)) || chatRuns.size > 0 || planRuns.size > 0,
     tasks: tasks.map(t => ({ id: t.id, status: t.status, prompt: String(t.title || t.prompt || '').slice(0, 120) })),
     chats: chats.map(c => ({ id: c.id, status: c.status, name: String(c.title || c.messages?.find(m => m.role === 'user')?.content || 'Chat').replace(/\s+/g, ' ').slice(0, 120),
       waiting: Boolean(c.messages?.at(-1)?.asks?.some(a => a.status === 'waiting')) }))
@@ -943,9 +1007,10 @@ export function createQueue({ file, projects, runAgent, runSession, home = homed
       .then(() => null, e => e.message).finally(() => { checking = null; save(); });
     return checking;
   };
-  return { snapshot, dispatch, addProject, usage, alerts, checkClaude, sessionIds: () => [...ownSessions], close() {
+  return { snapshot, dispatch, schedule: calendar.dispatch, addProject, usage, alerts, checkClaude, sessionIds: () => [...ownSessions], close() {
     if (closed) return;
     closed = true;
+    calendar.close();
     for (const task of tasks) if (['running','queued'].includes(task.status)) cancel(task);
     for (const controller of [...chatRuns.values(), ...planRuns.values()]) controller.abort();
     persist();

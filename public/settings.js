@@ -17,8 +17,34 @@ export const settingsHtml = (state, esc, interval, failed) => `<div id="settings
       ${[['system','System'], ['light','Light'], ['dark','Dark']].map(([value, label]) => `<label class="theme-card" data-swatch="${value}">
       <input type="radio" name="theme" value="${value}"><span class="theme-preview" aria-hidden="true"><i></i><i></i><i></i></span><span>${label}</span></label>`).join('')}
     </fieldset>
+    <label><span>Accent color</span><select id="accent-choice"><option value="green">Green</option><option value="blue">Blue</option><option value="plum">Plum</option><option value="earth">Earth</option></select></label>
+    <label><span>Chat width</span><select id="width-choice"><option value="narrow">Narrow</option><option value="standard">Standard</option><option value="wide">Wide</option></select></label>
     <label for="quiet"><span>Reduce motion<small>Minimize transitions and animated indicators.</small></span><input type="checkbox" role="switch" id="quiet"></label>
     <div><span>Keyboard shortcuts</span><button type="button" class="secondary" id="show-keys">View shortcuts</button></div></section>
+  <section id="schedule-panel"><details class="fold"><summary>Scheduled jobs</summary>
+    <p>Only while a Plaindesk window is open and this computer is awake. Times display in your local zone. Missed runs are not replayed.</p>
+    <p>Ollama uses text only. Claude and Codex run read-only and can send folder contents to their services. No command approvals. Continuing a chat includes recent messages and appends the answer if the chat stays idle.</p>
+    <div id="schedule-form"></div><p role="status"></p><div id="schedule-history"></div>
+  </details></section>
+  <section><details class="fold"><summary>Assistant skills</summary>
+    <p>Reuse instructions in New chat → Assistants. Choose “Create a skill” to write or import one. Only use trusted text. Never include keys or passwords. Skills stay in this browser until you send a draft.</p>
+    <div id="assistant-skills" class="schedule-editor"></div>
+  </details></section>
+  <section id="connect-more"><details class="fold"><summary>More connections</summary>
+    <p>Optional. Everything here is off until you turn it on.</p>
+    <details class="fold"><summary>Compatible service</summary><div id="compatible"></div></details>
+    <details class="fold"><summary>Other installed agents</summary><div class="assistant-picker documents" id="acp"></div></details>
+    <details class="fold"><summary>Local network chat</summary><div class="assistant-picker documents" id="remote"></div></details>
+    <details class="fold"><summary>Private messages</summary>${['Telegram','Slack','Discord'].map(bot=>'<details class="fold"><summary>'+bot+'</summary><div class="assistant-picker documents" id="bot-'+bot.toLowerCase()+'"></div></details>').join('')}</details>
+    <details class="fold"><summary>Connected tools (MCP)</summary>
+    <p>Only Claude Code in Agent mode can request these tools here. Codex, Gemini, Ollama and read-only chats do not use these connections.</p>
+    <p>These controls cover requests forwarded to Plaindesk, not tools Claude already permits independently. They do not install or start servers. A tool can send data outside your folder. Review every request.</p>
+    <p>Connect an existing local HTTP server at 127.0.0.1 on its /mcp path. Only enable servers you trust. They can read data, make changes or send information online.</p>
+    <form id="connect-tool" class="schedule-editor"><label>Short name<input name="label" required maxlength="31" pattern="[a-z][a-z0-9\\-]*"></label><label>Local port<input name="port" type="number" min="1024" max="65535" required></label><button>Add disabled</button></form>
+    <div id="connections"></div><p role="status"></p>
+    <div id="tool-policy"></div><p role="status"></p>
+  </details>
+  </details></section>
   <section><h2>Privacy &amp; permissions</h2><ul class="plain-list">
     <li>Review suggested edits before saving. Agent mode and direct edits can change files immediately.</li>
     <li>Your chosen provider receives your messages. Ollama runs on this computer.</li>

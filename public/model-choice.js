@@ -11,7 +11,7 @@ export function logo(id) {
 // Explanations describe a preference. Providers determine actual latency and usage.
 export const effortNames = {
   none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High',
-  xhigh: 'Extra high', max: 'Max', ultra: 'Ultra', persistent: 'Persistent'
+  xhigh: 'Extra high', max: 'Max', ultra: 'Ultra', persistent: 'Persistent', ultracode: 'Ultracode'
 }
 export const effortNotes = {
   none: 'Answer directly',
@@ -22,7 +22,8 @@ export const effortNotes = {
   xhigh: 'Deeper analysis across several steps',
   max: 'Most demanding tasks',
   ultra: 'Extensive analysis and verification',
-  persistent: 'Long tasks with repeated checks'
+  persistent: 'Long tasks with repeated checks',
+  ultracode: 'Teams of helpers, in Agent mode. Uses much more of your plan'
 }
 export function effortMeter(level, choices) {
   const selected = choices.indexOf(level)

@@ -6,6 +6,9 @@ import {selectChat, recents, leaveChat} from './chat.js'
 import {renderUsage} from './usage.js'
 import { workspace, selectTask } from './workspace.js'
 import {settingsHtml, aiSection} from './settings.js'
+import { configureProvider, configureACP, configureSharing } from './connections.js'
+import { watchSchedules } from './schedules.js'
+import { manageSkills } from './assistants.js'
 import {bindSetup, assistants, copyText} from './setup.js'
 const $ = s => document.querySelector(s)
 const paths = {
@@ -255,12 +258,26 @@ function table(rows,home){
   <tbody>${rows.map(s=>`<tr data-session="${esc(s.id)}"><td class="${noteFor(s.id)?'has-note':''}"><button>${icon('Projects')}${esc(s.project)}</button></td><td><span>${logo(s.agent)}${names[s.agent]}</span></td><td>${esc(s.model||'—')}</td><td>${count(s.tokens)}</td><td>${date(s.updated)}</td><td>${icon('right')}</td></tr>`).join('')}</tbody></table></div>
   ${rows.length?'':'<p>No sessions found. Try a different search or start working with an agent.</p>'}</section>`
 }
+let sharing=[], sharedModels=''
 function drawSettings(){
   const failed=!snapshot && overview===null
-  const key=JSON.stringify([failed,snapshot && assistants(snapshot)])
+  const key=JSON.stringify([failed,snapshot && assistants(snapshot),snapshot?.projects,snapshot?.models,snapshot?.connections,snapshot?.tools])
   if(!$('#settings-page')){
     $('#view').innerHTML=settingsHtml(snapshot,esc,interval,failed)
+    manageSkills($('#assistant-skills'),esc)
+    configureProvider($('#compatible'))
+    configureACP($('#acp'),()=>snapshot)
+    sharing=['remote','telegram','slack','discord'].map(name=>configureSharing($(name==='remote'?'#remote':'#bot-'+name),()=>snapshot?.models||[],name))
+    sharedModels=String(snapshot?.models||[])
     $('#show-keys').onclick=showShortcuts
+    for(const key of ['accent','width']){
+      const choice=$('#'+key+'-choice')
+      choice.value=rootElement.dataset[key]
+      choice.onchange=()=>{
+        rootElement.dataset[key]=choice.value
+        storePreference('plaindesk:'+key,choice.value)
+      }
+    }
     document.querySelector('#theme input[value="'+rootElement.dataset.theme+'"]').checked=true
     $('#theme').onchange=e=>{
       if(e.target.name!=='theme')return
@@ -277,8 +294,48 @@ function drawSettings(){
   const retry=$('#retry-setup')
   if(retry)retry.onclick=async()=>{retry.disabled=true;retry.textContent='Checking…';await loadOverview();retry.disabled=false;retry.textContent='Try again'}
   $('#settings-page').dataset.key=key
+  if(sharedModels!==String(snapshot?.models||[])){sharedModels=String(snapshot?.models||[]);for(const again of sharing)again()}
   bindSetup($('#your-ais'),loadOverview)
+  const list=$('#connections'), form=$('#connect-tool')
+  list.replaceChildren()
+  async function connection(op,name,port){
+    const consent=op==='enable' && confirm('Allow Claude agents to connect to '+name+'? This server may change files or share information online. Only forwarded requests show an approval here.')
+    if(op==='enable'&&!consent)return
+    try{
+      const response=await fetch('/api/workspace',{method:'POST',headers:{'X-Plaindesk':'1','Content-Type':'application/json'},body:JSON.stringify({type:'connection',op,name,port,consent})})
+      const result=await response.json()
+      if(!response.ok)throw Error(result.error)
+      onState(result)
+      if(page==='Settings'){drawSettings();$('#connections').closest('details').open=true}
+    }catch(error){list.nextElementSibling.textContent=error.message}
+  }
+  form.onsubmit=event=>{event.preventDefault();connection('add',form.elements.label.value,Number(form.elements.port.value))}
+  for(const item of snapshot?.connections||[]){
+    const row=document.createElement('p')
+    row.textContent=item.name+' · port '+item.port+' · Claude Agent '+(item.enabled?'enabled':'off')+' · All other AIs off '
+    for(const op of [item.enabled?'disable':'enable','remove']){
+      const button=document.createElement('button')
+      button.textContent=op[0].toUpperCase()+op.slice(1)
+      button.onclick=()=>connection(op,item.name)
+      row.append(button)
+    }
+    list.append(row)
+  }
+  const tools=snapshot?.tools || [], panel=$('#tool-policy')
+  panel.innerHTML=tools.map((tool,index)=>`<p><b>${esc(tool.name.slice(5).replace('__',' · '))}</b> · ${tool.blocked?'Blocked':'Ask each time'} <button class="secondary" data-tool="${index}">${tool.blocked?'Ask each time':'Block'}</button></p>`).join('') || 'No tool requests seen yet.'
+  panel.querySelectorAll('button').forEach(button=>button.onclick=async()=>{
+    const tool=tools[button.dataset.tool]
+    button.disabled=true
+    try{
+      const response=await fetch('/api/workspace',{method:'POST',headers:{'X-Plaindesk':'1','Content-Type':'application/json'},body:JSON.stringify({type:'toolPolicy',name:tool.name,blocked:!tool.blocked})})
+      if(!response.ok)throw Error()
+      onState(await response.json())
+      if(page==='Settings')drawSettings()
+    }catch{panel.nextElementSibling.textContent='Could not update that tool. Try again.'}
+    finally{button.disabled=false}
+  })
 }
+watchSchedules(() => snapshot, esc)
 function render(){
   if(page==='Settings')return drawSettings()
   if($('#view').hidden)return

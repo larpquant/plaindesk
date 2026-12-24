@@ -7,7 +7,7 @@ const fit = (prefix, parts, suffix, max) => {
   return prefix + parts.map(p => p.label + (p.body ? p.body.slice(0, 1 + Math.floor((p.body.length - 1) * ratio)) : '')).join(sep) + suffix;
 };
 
-export async function delegate({ agent, workers, project, prompt, signal, reviewed = false, write = false, runAgent, onProgress = () => {}, model }) {
+export async function delegate({ agent, workers, project, prompt, signal, reviewed = false, write = false, controls, files = [], runAgent, onProgress = () => {}, model }) {
   if (typeof agent !== 'string' || !agent || !Array.isArray(workers) || workers.length < 1 || workers.length > 3 || workers.some(w => typeof w !== 'string' || !w) || typeof project !== 'string' || typeof prompt !== 'string' || !prompt.trim() || prompt.length > (reviewed ? 80000 : 32000) || typeof runAgent !== 'function' || typeof onProgress !== 'function' || typeof write !== 'boolean') throw new Error('Invalid delegation');
   const steps = [{ agent, role: 'plan', status: 'queued', prompt: '', output: '' }, ...workers.map(w => ({ agent: w, role: 'worker', status: 'queued', prompt: '', output: '' })), { agent, role: 'lead', status: 'queued', prompt: '', output: '' }];
   // A project already has an approved plan. Assign complementary reviews directly.
@@ -16,12 +16,13 @@ export async function delegate({ agent, workers, project, prompt, signal, review
   const report = () => onProgress(structuredClone(steps));
   const abortError = () => Object.assign(new Error('Delegation cancelled'), { name: 'AbortError' });
   const check = () => { if (signal?.aborted) throw abortError(); };
-  const call = async (step, text, writable = false) => {
+  const call = async (step, text, writable = false, runSignal = signal) => {
     check(); step.prompt = limit(text, max); step.status = 'running'; report();
     try {
       // Never silently drop instructions: an oversized prompt fails explicitly.
       if (text.length > max) throw new Error('Prompt exceeds ' + max + ' characters');
-      const result = await runAgent({ lane: step.role === 'worker' ? 'Worker ' + (steps.indexOf(step) + Number(reviewed)) : step.role === 'plan' ? 'Planner' : 'Lead', agent: step.agent, project, prompt: text, signal, write: writable, ...(model && step.agent === 'ollama' ? { model } : {}), planSize: step.role === "plan" ? workers.length : 0 });
+      const result = await runAgent({ lane: step.role === 'worker' ? 'Worker ' + (steps.indexOf(step) + Number(reviewed)) : step.role === 'plan' ? 'Planner' : 'Lead', agent: step.agent, project, prompt: text, signal: runSignal, write: writable, ...(model && step.agent === 'ollama' ? { model } : {}), planSize: step.role === "plan" ? workers.length : 0 });
+      if (runSignal?.aborted) throw abortError();
       check(); if (typeof result !== 'string') throw new Error('Agent returned non-string output');
       const out = step.role === 'worker' ? result.trim() : result;
       if (step.role === 'worker' && !out) throw new Error('Worker returned empty output');
@@ -42,7 +43,54 @@ export async function delegate({ agent, workers, project, prompt, signal, review
     const roles = ['Investigate the main task and propose a solution.', 'Look for risks, edge cases, and missing requirements.', 'Independently review alternatives and verification.'];
     if (!reviewed && !instructions) { steps[0].fallback = true; report(); }
     instructions ||= workers.map((_, i) => roles[i]);
-    const results = await Promise.allSettled(workers.map((_, i) => call(steps[i + (reviewed ? 0 : 1)], reviewed ? `You are a read-only contributor. The source request below is for the lead.\n${prompt}\n\nYour assignment: ${instructions[i]} Give concrete code suggestions in under 300 words. Do not edit files or return the full replacement.` : `Task: ${prompt}\nYour assignment: ${instructions[i]}\nReport concise findings.`)));
+    steps.filter(step => step.role === 'worker').forEach((step, index) => { step.assignment = instructions[index].trim(); });
+    report();
+    async function helper(step, text) {
+      if (!controls) return call(step, text);
+      const id = steps.indexOf(step);
+      step.files = files;
+      let retry, review = false, control;
+      try {
+        do {
+          retry = false;
+          const controller = new AbortController();
+          const child = signal ? AbortSignal.any([signal,controller.signal]) : controller.signal;
+          step.attempt = (step.attempt || 0) + 1;
+          step.started = Date.now();
+          control = op => {
+            if (child.aborted || step.status !== 'running') return false;
+            if (op === 'review') { review = step.review = true; report(); return true; }
+            if (op !== 'retry' && op !== 'stop') return false;
+            retry = op === 'retry';
+            controller.abort();
+            return true;
+          };
+          controls.set(id, control);
+          let result;
+          try { result = await call(step,text,false,child); }
+          catch (error) { if (retry && !signal?.aborted) continue; throw error; }
+          if (!review) return result;
+          check();
+          step.status = 'review';
+          const accepted = await new Promise(resolve => {
+            const cancel = () => resolve(false);
+            signal?.addEventListener('abort', cancel, { once:true });
+            controls.set(id, op => {
+              if (!['accept','discard'].includes(op)) return false;
+              signal?.removeEventListener('abort', cancel);
+              resolve(op === 'accept');
+              return true;
+            });
+            report();
+          });
+          step.status = accepted ? 'completed' : 'cancelled';
+          report();
+          if (!accepted) throw Error('Report withheld by user.');
+          return result;
+        } while (retry);
+      } finally { controls.delete(id); }
+    }
+    const results = await Promise.allSettled(workers.map((_, i) => helper(steps[i + (reviewed ? 0 : 1)], reviewed ? `You are a read-only contributor. The source request below is for the lead.\n${prompt}\n\nYour assignment: ${instructions[i]} Give concrete code suggestions in under 300 words. Do not edit files or return the full replacement.` : `Task: ${prompt}\nYour assignment: ${instructions[i]}\nReport concise findings.`)));
     check();
     if (results.every(r => r.status === 'rejected')) {
       steps.at(-1).status = 'cancelled';

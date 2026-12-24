@@ -1,12 +1,13 @@
 import AppKit
 import UserNotifications
 import WebKit
+import PDFKit
 
 struct Task: Decodable { let id: String; let status: String; let prompt: String }
 struct Chat: Decodable { let id: String; let status: String; let name: String; let waiting: Bool }
 struct Snapshot: Decodable { let tasks: [Task]; let chats: [Chat]?; let busy: Bool? }
 
-final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate, WKUIDelegate, NSWindowDelegate {
+final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate, WKUIDelegate, NSWindowDelegate, WKScriptMessageHandler {
     let endpoint = URL(string: "http://127.0.0.1:4280")!
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     var previous: [String: String] = [:]
@@ -17,6 +18,35 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
     var stopConfirmed = false
     var timer: Timer?
     var window: NSWindow?
+    var pdfWindow: NSWindow?
+
+    // Only the local app's main frame may open a document. Never accept a URL or file path.
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        let origin = message.frameInfo.securityOrigin
+        guard message.name == "previewPDF", message.webView === web, message.frameInfo.isMainFrame,
+              origin.protocol == "http", origin.host == endpoint.host, origin.port == endpoint.port,
+              let encoded = message.body as? String, encoded.utf8.count <= 28_000_000,
+              let data = Data(base64Encoded: encoded), data.count <= 20 * 1024 * 1024,
+              data.starts(with: Data("%PDF-".utf8)) else { return }
+        guard let document = PDFDocument(data: data), !document.isLocked, document.pageCount > 0 else {
+            let alert = NSAlert()
+            alert.messageText = "This PDF is locked or unreadable."
+            alert.runModal()
+            return
+        }
+        let panel = pdfWindow ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 780),
+            styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        let viewer = PDFView(frame: NSRect(origin: .zero, size: panel.contentLayoutRect.size))
+        viewer.document = document
+        viewer.autoScales = true
+        panel.contentView = viewer
+        panel.title = "PDF preview"
+        panel.isReleasedWhenClosed = false
+        panel.delegate = self
+        if pdfWindow == nil { panel.center() }
+        pdfWindow = panel
+        panel.makeKeyAndOrderFront(nil)
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // One menu app at a time: the login keep-alive and a copy opened by hand must not both run.
@@ -181,6 +211,7 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
     }
     // Closing the window closes Plaindesk, so opening it again starts fresh. While an AI works you can let it finish.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if sender === pdfWindow { return true }
         if !busy { DispatchQueue.main.async { NSApp.terminate(nil) }; return false }
         ask("An AI is still working", "It can finish in the background and tell you when it is done, or you can stop it now.", "Let it finish", "Stop and close") { finish in
             guard let finish = finish else { return }
@@ -207,7 +238,17 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
         do { try stop.run(); stop.waitUntilExit() } catch { NSLog("Plaindesk server could not stop: %@", error.localizedDescription) }
     }
     // Back to a menu bar-only app once the window is closed and an AI finishes its work.
-    func windowWillClose(_ notification: Notification) { NSApp.setActivationPolicy(.accessory) }
+    func windowWillClose(_ notification: Notification) {
+        if let closing = notification.object as? NSWindow, closing === pdfWindow {
+            pdfWindow = nil
+            return
+        }
+        pdfWindow?.close()
+        // An offscreen web view must not keep sending scheduled-job heartbeats.
+        web?.loadHTMLString("", baseURL: nil)
+        window = nil
+        NSApp.setActivationPolicy(.accessory)
+    }
     @objc func openBrowser() { NSWorkspace.shared.open(endpoint) }
     @objc func openDashboard() { showDashboard(chat: nil) }
     func showDashboard(chat: String?) {
@@ -216,6 +257,7 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
         if window == nil {
             let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1100, height: 750))
             web.uiDelegate = self
+            web.configuration.userContentController.add(self, name: "previewPDF")
             let w = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
             w.title = "Plaindesk"
             w.contentView = web

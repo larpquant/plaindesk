@@ -1,0 +1,5 @@
+:root {color-scheme:light dark;font:17px/1.5 system-ui}
+main {max-width:36rem;margin:5vh auto;padding:1rem;overflow-wrap:anywhere}
+input,textarea,button {font:inherit;display:block;padding:.6rem;border-radius:.5rem;border:1px solid GrayText;margin:.3rem 0 1rem;box-sizing:border-box}
+input,textarea {width:100%}
+[role=status] {white-space:pre-wrap}

@@ -1,7 +1,21 @@
 /* Chat and new conversation */
+.assistant-picker { background:var(--panel); color:var(--text); max-height:90dvh }
+.assistant-picker label { display:grid; gap:5px; margin:12px 0; font-weight:500 }
+.assistant-picker :is(select,input,textarea) { min-width:0; width:100%; padding:8px; background:var(--bg); color:inherit; border:1px solid var(--line); border-radius:8px; font:inherit }
+.assistant-picker textarea { resize:vertical }
+.assistant-picker fieldset { min-width:0; border:1px solid var(--line); border-radius:8px }
+.assistant-picker label.skill { display:flex; align-items:center; gap:8px; overflow-wrap:anywhere }
+.assistant-picker .skill input { width:auto; flex:none }
+.assistant-picker p { color:var(--muted); font-size:13px }
+.assistant-picker div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px }
+.documents { width:min(600px, 94vw); overflow:auto }
+.documents .file-result { display:block; max-height:28dvh; overflow:auto; padding:8px }
+.documents pre { white-space:pre-wrap; overflow-wrap:anywhere }
 body[data-page=chat] .wrap { margin: 0; padding: 0; width: 100%; max-width: none }
 body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--top-offset)); min-height: 0; margin: 0; padding: 0 }
 .chat-layout { --measure: 756px; height: 100%; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg) }
+:root[data-width=narrow] .chat-layout { --measure: 620px }
+:root[data-width=wide] .chat-layout { --measure: 1020px }
 .chat-layout.empty .chat-welcome {
   display: flex; flex-direction: column; align-items: center; justify-content: safe center;
   padding: 32px 28px max(48px,10dvh); flex: 1; gap: 0; overflow: auto; overscroll-behavior: contain;
@@ -461,3 +475,7 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
   .compare-welcome .landscape { display: none }
 }
 
+
+.assistant-picker canvas { display:block; max-width:100%; height:auto; margin:1em 0 }
+.assistant-picker [hidden] { display:none !important }
+.assistant-picker pre { white-space:pre-wrap; overflow-wrap:anywhere }

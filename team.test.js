@@ -8,6 +8,9 @@ test('plans, runs workers in parallel, and gives write only to final lead', asyn
   const runAgent = async args => { calls.push(args); if (calls.length === 1) return '["one","two"]'; if (args.agent !== 'lead') { if (calls.length === 3) release(); await gate; return args.agent; } return 'final'; };
   const result = await delegate({ agent: 'lead', workers: ['a', 'b'], project: '/p', prompt: 'task', write: true, runAgent, onProgress: s => progress.push(s) });
   assert.equal(result, 'final'); assert.deepEqual(calls.map(c => c.write), [false, false, false, true]);
+  const board = progress.find(steps => steps[1].assignment && steps[1].status === 'queued');
+  assert.deepEqual(board.slice(1, 3).map(step => step.assignment), ['one', 'two']);
+  assert.deepEqual(progress.at(-1).slice(1, 3).map(step => step.assignment), ['one', 'two']);
   assert.match(calls[3].prompt, /Worker 1: a/); assert.ok(progress.at(-1).every(s => s.status === 'completed'));
 });
 
@@ -66,4 +69,30 @@ test('large task handoff keeps the lead instructions and all contributors', asyn
     }});
   for(const part of ['ENDGOAL','one-finding','two-finding','three-finding','Implement','verify']) assert.ok(final.includes(part),part);
   assert.ok(final.length<=100000);
+});
+
+test('a stalled helper restarts alone and hands off only after individual review', async () => {
+  const controls = new Map(), calls = [];
+  let board, release;
+  const runAgent = async args => {
+    calls.push(args);
+    if (calls.length === 1) return new Promise((_, reject) => args.signal.addEventListener('abort', () => reject(Error('stopped'))));
+    if (args.agent === 'a') return new Promise(resolve => { release = resolve; });
+    return args.agent === 'b' ? 'second' : 'done';
+  };
+  const result = delegate({agent:'lead',workers:['a','b'],reviewed:true,controls,files:['note.md'],project:'/p',prompt:'review note.md',runAgent,onProgress:s=>{board=s;}});
+  assert.equal(controls.get(0)('retry'),true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(controls.get(0)('review'),true);
+  release('approved');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(board[0].status,'review');
+  assert.deepEqual(board[0].files,['note.md']);
+  assert.equal(board[0].attempt,2);
+  assert.equal(calls.length,3);
+  assert.equal(controls.get(0)('accept'),true);
+  assert.equal(await result,'done');
+  assert.match(calls.at(-1).prompt,/approved/);
+  assert.equal(controls.size,0);
+  assert.equal(calls.filter(a=>a.agent==='b').length,1);
 });

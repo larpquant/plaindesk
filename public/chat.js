@@ -4,6 +4,9 @@
 // "Can edit files" lets any assistant suggest file changes; they show as a diff and are saved only after Approve.
 import { renderDiff } from './diff.js'
 import { bindSuggestions } from './suggestions.js'
+import { chooseAssistant } from './assistants.js'
+import { documents } from './documents.js'
+import { connectedChat } from './connections.js'
 import { landscape } from './landscape.js'
 import { logo, effortNames, effortMeter, effortSlider, layEffort, moveEffort } from './model-choice.js'
 import { format } from './format.js'
@@ -97,7 +100,8 @@ let sideBySide = load('chat-side', false) === true
 const seen = new Set()
 // What goes out is what this chat uses from now on, also when your usual AI comes back.
 const keep = () => picks.forEach((p, i) => set(wanted[i], p))
-const save = () => { picks.forEach((p, i) => { set(usual[i], p); set(wanted[i], p) }); try { localStorage.setItem('chat-pick', JSON.stringify(picks[0])); localStorage.setItem('chat-pick-2', JSON.stringify(picks[1])); localStorage.setItem('chat-side', JSON.stringify(sideBySide)) } catch { /* keep the in-memory selection */ } }
+const lasting = p => p.effort === 'ultracode' ? { ...p, effort: 'xhigh' } : p
+const save = () => { picks.forEach((p, i) => { set(usual[i], lasting(p)); set(wanted[i], p) }); try { localStorage.setItem('chat-pick', JSON.stringify(lasting(picks[0]))); localStorage.setItem('chat-pick-2', JSON.stringify(picks[1])); localStorage.setItem('chat-side', JSON.stringify(sideBySide)) } catch { /* keep the in-memory selection */ } }
 const pickFromChat = c => c.agent && c.agent !== 'ollama' ? { who: c.agent, model: c.cloudModel, effort: c.effort } : { who: 'local:' + c.model }
 const set = (p, values) => { Object.keys(p).forEach(k => delete p[k]); Object.assign(p, values) }
 
@@ -111,6 +115,8 @@ export function chat(root, state, helpers) {
   const sides = current ? (current.pair ? chats.filter(c => c.pair === current.pair).sort((a, b) => a.created - b.created) : [current]) : null
   const choices = [...models.map(m => 'local:' + m), ...Object.keys(online).filter(id => providers[id])]
   const modelList = who => (cloud[who] || []).filter(m => !m.off)
+  const head = sides ? sides.length > 1 : Boolean(choices.length && sideBySide)
+  const levelsOf = (p, first = p === picks[0]) => { const m = modelList(p.who).find(m => m.id === p.model); return [...(m?.efforts || []), ...(m?.ultracode && first && !head ? ['ultracode'] : [])] }
   // Make each pick valid: a known assistant, and a model and effort it offers.
   const fix = (p, fallback) => {
     if (!choices.includes(p.who)) p.who = fallback
@@ -118,8 +124,8 @@ export function chat(root, state, helpers) {
     const list = modelList(p.who)
     if (list.length) {
       if (!list.some(m => m.id === p.model)) p.model = list[0].id
-      const efforts = list.find(m => m.id === p.model).efforts || []
-      if (!efforts.includes(p.effort)) p.effort = efforts.includes('medium') ? 'medium' : efforts[0]
+      const efforts = levelsOf(p)
+      if (!efforts.includes(p.effort)) p.effort = p.effort === 'ultracode' && efforts.includes('xhigh') ? 'xhigh' : efforts.includes('medium') ? 'medium' : efforts[0]
       if (!p.effort) delete p.effort
     } else { delete p.model; delete p.effort }
     return p
@@ -137,7 +143,6 @@ export function chat(root, state, helpers) {
     else if (levels?.length > 1) picks[1].effort = levels.at(-1) === first.effort ? levels[0] : levels.at(-1)
   }
   if (!project || !projects.includes(project)) project = current?.project || projects[0] || ''
-  const head = sides ? sides.length > 1 : Boolean(choices.length && sideBySide)
   const modelName = (who, id) => (cloud[who] || []).find(m => m.id === id)?.name || id
   const label = p => p.who.startsWith('local:') ? p.who.slice(6) : p.model ? modelName(p.who, p.model) : online[p.who] || ''
   // Older replies carry raw model ids in their label; show the friendly name.
@@ -196,7 +201,7 @@ export function chat(root, state, helpers) {
   const controls = (p, i) => {
     const provider = p.who.startsWith('local:') ? 'ollama' : p.who
     const tab = (menu === i && browsing) || (provider === 'ollama' ? 'local' : provider)
-    const list = cloud[tab] || [], efforts = cloud[provider]?.find(m => m.id === p.model)?.efforts || []
+    const list = cloud[tab] || [], efforts = levelsOf(p)
     const name = label(p), providerName = online[provider] || 'Ollama'
     const effortName = effortNames[p.effort] || p.effort, effortKey = 'effort-' + i
     const trigger = (key, css, title, content) => `<button type="button" class="${css} ${menu === key ? 'open' : ''}" data-menu="${key}" aria-haspopup="dialog" aria-expanded="${menu === key}" aria-label="${esc(title)}" title="${esc(title)}">${content}${icons.down}</button>`
@@ -267,7 +272,7 @@ export function chat(root, state, helpers) {
     : `<div class="agent-ask s-${esc(a.status)}" data-chat="${esc(c.id)}" data-ask="${esc(a.id)}">
       <p><b>${esc(a.title || a.tool || 'Tool request')}</b>${a.status === 'waiting' ? ' · waiting for you' : a.status === 'allowed' ? (a.auto ? ' · allowed (Allow everything is on)' : ' · allowed') : ' · not allowed'}</p>
       ${a.detail ? `<pre class="chat-code"><code>${esc(a.detail)}</code></pre>` : ''}${a.note ? `<small>${esc(a.note)}</small>` : ''}
-      ${a.status === 'waiting' ? `<div class="changes-actions"><button type="button" data-answer="no">Don't allow</button>${c.agent === 'claude' ? '<button type="button" data-answer="all">Allow everything in this chat</button>' : ''}<button type="button" class="primary" data-answer="yes">Allow once</button></div>` : ''}
+      ${a.status === 'waiting' ? `<div class="changes-actions"><button type="button" data-answer="no">Don't allow</button>${c.agent === 'claude' && !a.connected ? '<button type="button" data-answer="all">Allow everything in this chat</button>' : ''}<button type="button" class="primary" data-answer="yes">Allow once</button></div>` : ''}
     </div>`).join('')
   // A stopped reply says what was already done, and can pick up where it left off.
   const stoppedHtml = (c, m) => {
@@ -303,10 +308,11 @@ export function chat(root, state, helpers) {
   })
   const filesMenu = touched.size ? `<div class="column-head opts-wrap"><button type="button" class="tool ${menu === 'files' ? 'open' : ''}" data-menu="files" aria-haspopup="dialog" aria-expanded="${menu === 'files'}" title="Files changed in this chat">Files · ${touched.size}</button>
     ${menu === 'files' ? `<div class="model-menu files-menu" role="dialog" aria-label="Changed files" data-index="files"><p class="menu-note">Changed in this chat. Click one to see it.</p>${[...touched].sort((a, b) => a[0].localeCompare(b[0])).map(([path, t]) => `<button type="button" class="menu-row" data-jump="${esc(t.box)}"><span><b>${esc(path.split('/').pop())}</b><small>${esc(t.what)} · ${esc(path)}</small></span></button>`).join('')}</div>` : ''}</div>` : ''
-  // Web pages this chat made can be seen next to it. An open preview belongs to one chat.
+  // Refresh saved results after a change or undo, without reloading on each streamed token.
   const pages = head ? [] : pagesOf(current)
-  followPreview(current && pages.length ? { chat: current.id, pages } : null)
-  const previewButton = pages.length ? `<button type="button" class="tool ${previewing() ? 'open' : ''}" id="chat-preview" aria-pressed="${previewing()}" title="See the page this chat made">Preview</button>` : ''
+  const revision = pages.length ? resultRevision(current) : ''
+  followPreview(current && pages.length ? { chat: current.id, pages, revision } : null)
+  const previewButton = pages.length ? `<button type="button" class="tool ${previewing() ? 'open' : ''}" id="chat-preview" aria-pressed="${previewing()}" title="See the files this chat saved">Preview</button>` : ''
   const isPinned = Boolean(current?.pinned)
   const chatMenu = current ? `<div class="column-head opts-wrap"><button type="button" class="tool icon-only ${menu === 'chat' ? 'open' : ''}" data-menu="chat" aria-haspopup="dialog" aria-expanded="${menu === 'chat'}" aria-label="Chat options" title="Chat options">${icons.more}</button>
     ${menu === 'chat' ? `<div class="model-menu chat-menu" role="dialog" aria-label="Chat options" data-index="chat">
@@ -353,6 +359,8 @@ export function chat(root, state, helpers) {
   // Agent mode and pictures: Claude Code and Codex, in a single chat.
   const canAgent = !head && ['claude', 'codex'].includes(picks[0].who)
   if (!canAgent) agentMode = false
+  const agentOn = () => canAgent && (agentMode || picks[0].effort === 'ultracode'), agentDrawn = agentOn()
+  const agentOff = () => { agentMode = false; if (picks[0].effort === 'ultracode') { picks[0].effort = 'xhigh'; keep() } }
   // Everything you switch less often lives behind "+"; what is switched on shows as a small chip you can remove.
   const helperName = helperChoices.find(([v]) => v === helperPick)?.[1]
   const allOn = Boolean(current ? current.allowAll : allowAllNew)
@@ -368,17 +376,19 @@ export function chat(root, state, helpers) {
     ${menu === 'opts' ? `<div class="model-menu opts-menu" role="dialog" aria-label="More options" data-index="opts">
       ${usesFolder && folderTitle ? `<p class="menu-note folder-location">${current ? 'Chat folder' : 'Folder access'} · ${esc(folderTitle)}</p>` : ''}
       ${usesFolder && !current && state.canPickFolder ? optRow('add-folder', 'Add a folder', 'Pick another folder on this computer.', false) : ''}
-      ${canAgent ? optRow('chat-agent', 'Agent mode', picks[0].who === 'claude' ? 'Changes files by itself. Asks before running commands.' : 'Changes files and runs commands by itself, only in this folder.', agentMode, 'role="switch" aria-checked="' + agentMode + '"') : ''}
-      ${agentMode && picks[0].who === 'claude' ? optRow('chat-allow-all', 'Allow everything', 'Runs every command and tool without asking.', allOn, 'role="switch" aria-checked="' + allOn + '"') : ''}
+      ${canAgent ? optRow('chat-agent', 'Agent mode', picks[0].who === 'claude' ? 'Changes files by itself. Asks before running commands.' : 'Changes files and runs commands by itself, only in this folder.', agentDrawn, 'role="switch" aria-checked="' + agentDrawn + '"') : ''}
+      ${agentDrawn && picks[0].who === 'claude' ? optRow('chat-allow-all', 'Allow everything', 'Runs commands without asking. MCP requests still need approval.', allOn, 'role="switch" aria-checked="' + allOn + '"') : ''}
       ${canAgent ? optRow('chat-picture', 'Add a picture', 'Or paste or drop one into the message.', false) : ''}
       ${canSearch ? optRow('chat-web', 'Web search', 'Look things up online.', web, 'aria-pressed="' + web + '"') : ''}
-      ${agentMode ? '' : optRow('chat-edit', 'Can edit files', 'Suggests changes. You say yes before they are saved.', editing, 'role="switch" aria-checked="' + editing + '"')}
+      ${agentDrawn ? '' : optRow('chat-edit', 'Can edit files', 'Suggests changes. You say yes before they are saved.', editing, 'role="switch" aria-checked="' + editing + '"')}
+      ${optRow('chat-documents', 'Documents', 'Open a file or save a copy in Downloads.', false)}
+      ${optRow('chat-connected', 'Connected chat', 'Separate conversation with a service saved in Settings.', false)}
       ${!sides ? optRow('chat-side', 'Side by side', 'Ask two AIs the same thing.', sideBySide, 'aria-pressed="' + sideBySide + '"') : ''}
       ${!head && helperChoices.length ? `<label class="menu-row helper-row"><span><b>Helper</b><small>Another AI does the smaller jobs.</small></span><select id="chat-helper" aria-label="Helper model"><option value="">None</option>${helperChoices.map(([v, n]) => `<option value="${esc(v)}" ${v === helperPick ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
     </div>` : ''}</div>${canAgent ? '<input type="file" id="chat-picture-file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>' : ''}`
   const chip = (key, text) => `<button type="button" class="tool chip" data-off="${key}" title="Turn off">${esc(text)}<span aria-hidden="true">×</span></button>`
-  const chips = [agentMode && chip('agent', 'Agent mode'), agentMode && allOn && picks[0].who === 'claude' && chip('all', 'Allow everything'),
-    web && chip('web', 'Web search'), editing && !agentMode && chip('edit', 'Can edit files'), !sides && sideBySide && chip('side', 'Side by side'),
+  const chips = [agentDrawn && chip('agent', 'Agent mode'), agentDrawn && allOn && picks[0].who === 'claude' && chip('all', 'Allow everything'),
+    web && chip('web', 'Web search'), editing && !agentDrawn && chip('edit', 'Can edit files'), !sides && sideBySide && chip('side', 'Side by side'),
     !head && helperName && chip('helper', 'Helper: ' + helperName.replace('This Mac · ', ''))].filter(Boolean).join('')
   const whoLine = !choices.length ? 'No AI is ready. <a href="#settings">Set one up in Settings</a>.'
     : head ? (picks.every(p => p.who.startsWith('local:')) ? 'Local models reply one at a time.' : 'Both models receive the same message.')
@@ -396,7 +406,7 @@ export function chat(root, state, helpers) {
         ${!head && choices.length ? controls(picks[0], 0) : ''}
         ${anyRunning && !head ? `<button type="submit" class="queue-next" ${draft.trim() ? '' : 'hidden'} ${pending ? 'disabled' : ''}>${current?.next ? 'Replace' : 'Queue'}</button>` : ''}
         ${anyRunning ? `<button type="button" id="chat-stop" class="send-button stop" aria-label="Stop" title="Stop">${icons.stop}</button>` : `<button class="send-button" type="submit" aria-label="Send" title="Send" ${pending || !choices.length || !draft.trim() || pictures.length && !canAgent ? 'disabled' : ''}>${icons.up}</button>`}
-      </div></div>${agentMode ? `<p class="chat-hint agent-note">${esc(picks[0].who === 'claude' ? ((current ? current.allowAll : allowAllNew) ? 'Claude runs commands without asking in this chat. File changes can be undone; commands cannot.' : 'Claude changes files here and asks before running commands.') : 'Codex changes files and runs commands in this folder, without internet.')}</p>` : `<p class="chat-hint who-answers ${choices.length && !editing && !head ? 'visually-hidden' : ''}">${whoLine}</p>`}<div id="notice" role="alert"></div></form>`
+      </div></div>${agentDrawn ? `<p class="chat-hint agent-note">${esc(picks[0].who === 'claude' ? ((current ? current.allowAll : allowAllNew) ? 'Claude runs commands without asking in this chat. File changes can be undone; commands cannot.' : picks[0].effort === 'ultracode' ? 'Claude and its helpers change files here and ask before running commands. This uses much more of your plan.' : 'Claude changes files here and asks before running commands.') : 'Codex changes files and runs commands in this folder, without internet.')}</p>` : `<p class="chat-hint who-answers ${choices.length && !editing && !head ? 'visually-hidden' : ''}">${whoLine}</p>`}<div id="notice" role="alert"></div></form>`
 
   root.innerHTML = `<div class="chat-layout ${sides ? '' : 'empty'} ${head ? 'two' : ''}">
     ${sides ? `<div class="chat-top"><span class="chat-title" title="Double-click to rename">${current.archived ? '<small class="archived-tag">Archived</small> ' : ''}${esc(chatName(sides[0]).slice(0, 80))}</span><div class="chat-actions">${previewButton}${filesMenu}${chatMenu}</div></div>` : ''}
@@ -405,14 +415,14 @@ export function chat(root, state, helpers) {
       <div class="compare-models">${picks.map((p, i) => `<div role="group" aria-label="Model ${i + 1}">${controls(p,i)}</div>`).join('')}</div>
       ${composer}</div>`
     : !choices.length ? `<div class="chat-welcome chat-setup"><h2>Connect an AI to start</h2>
-      <p>Choose a provider below to get started.</p>${setupHtml(state, esc)}</div>`
+      <p>Choose a provider below to get started.</p><button id="service-first" type="button">Open connected chat</button>${setupHtml(state, esc)}</div>`
     : `<div class="chat-welcome ${welcomeShown ? '' : 'welcome-in'}">${landscape()}<h2>What can I help with?</h2>
       ${composer}
-      <div class="starters">${starters.map(([name, icon], i) => `<button type="button" data-starter="${i}">${svg(icon,17)}${name}</button>`).join('')}</div></div>`}
+      <div class="starters"><button type="button" id="assistants">Assistants</button>${starters.map(([name, icon], i) => `<button type="button" data-starter="${i}">${svg(icon,17)}${name}</button>`).join('')}</div></div>`}
   </div>`
 
   if (!sides && !head && choices.length) welcomeShown = true
-  if (!sides && !choices.length && !head) { menu = null; focusAfter = null; bindSetup(root, async () => await sync() && latest()); return }
+  if (!sides && !choices.length && !head) { root.querySelector('#service-first').onclick = connectedChat; menu = null; focusAfter = null; bindSetup(root, async () => await sync() && latest()); return }
   reader = new ResizeObserver(entries => {
     for (const entry of entries) {
       const box = entry.target.closest('.chat-messages')
@@ -438,9 +448,34 @@ export function chat(root, state, helpers) {
   const preview = root.querySelector('#chat-preview')
   if (preview) preview.onclick = () => {
     if (previewing()) closePreview()
-    else showPreview({ chat: current.id, project: current.project, pages, esc, onClose: render })
+    else showPreview({ chat: current.id, project: current.project, pages, revision, esc, onClose: render })
     render()
   }
+  const connected = root.querySelector('#chat-connected')
+  if (connected) connected.onclick = connectedChat
+  const docs = root.querySelector('#chat-documents')
+  if (docs) docs.onclick = () => documents(esc, current?.project || project, current?.messages?.findLast(m => m.role === 'assistant')?.content || '', value => {
+    if (!isHere()) return
+    draft = [draft, value].filter(Boolean).join('\n\n')
+    drafts.set(draftKey, draft)
+    focusAfter = '#chat-draft'
+    render()
+  })
+  const assistants = root.querySelector('#assistants')
+  if (assistants) assistants.onclick = () => chooseAssistant(choices, choice => online[choice] || 'Ollama · ' + choice.slice(6), esc, draft, result => {
+    if (!isHere()) return
+    if (result.who && result.who !== picks[0].who) {
+      agentOff()
+      allowAllNew = false
+      web = false
+      set(picks[0], fix({ who: result.who }))
+      keep()
+    }
+    draft = result.prompt
+    drafts.set(draftKey, draft)
+    focusAfter = '#chat-draft'
+    render()
+  })
   root.querySelectorAll('[data-starter]').forEach(b => b.onclick = () => {
     const [, , words, files] = starters[b.dataset.starter], old = starters.find(s => draft.startsWith(s[2].trim()))
     // Another example replaces the first one; your own words stay.
@@ -619,7 +654,7 @@ export function chat(root, state, helpers) {
     const range = popup.querySelector('.effort-range')
     if (range) {
       layEffort(popup)
-      const levels = modelList(p.who).find(m => m.id === p.model)?.efforts || []
+      const levels = levelsOf(p)
       range.oninput = () => {
         const level = levels[range.value]
         if (!level || level === p.effort) return
@@ -628,6 +663,7 @@ export function chat(root, state, helpers) {
         moveEffort(popup, trigger, level, levels, esc)
         // The page already shows this choice, so the next refresh has nothing to redraw.
         shapes.set(root, shape())
+        if (agentOn() !== agentDrawn) { if (sliding) waiting = true; else { focusAfter = '.effort-range'; render() } }
       }
       range.onpointerdown = () => {
         sliding = range
@@ -689,7 +725,7 @@ export function chat(root, state, helpers) {
     if (await sync({ type, id: box.dataset.chat, changeId: box.dataset.change })) render()
     else box.querySelectorAll('button').forEach(x => x.disabled = false)
   })
-  const warnAll = 'Allow everything: Claude will run any command and use any connected tool in this chat without asking you, for example pushing code, deploying to your server or sending messages. Changed files can still be undone; commands cannot. Turn it on for this chat?'
+  const warnAll = 'Allow everything: Claude may run any command in this chat without asking, including sending messages or deploying code. MCP requests sent to Plaindesk still need approval. Commands cannot be undone. Turn it on for this chat?'
   const allowAll = root.querySelector('#chat-allow-all')
   if (allowAll) allowAll.onclick = async () => {
     const on = !(current ? current.allowAll : allowAllNew)
@@ -722,11 +758,11 @@ export function chat(root, state, helpers) {
   }
   // Who answers and with what: the same for a new message, one that waits and one that is tried again.
   const settings = (p, search = web) => ({ ...(p.who.startsWith('local:') ? { agent: 'ollama', model: p.who.slice(6) } : { agent: p.who, ...(p.model ? { cloudModel: p.model } : {}), ...(p.effort ? { effort: p.effort } : {}) }),
-    ...(search && ['claude','codex'].includes(p.who) ? { web: true } : {}), ...(editing && !agentMode ? { edit: true } : {}), ...(agentMode && canAgent ? { mode: 'agent' } : {}), ...(!head && helperObject() ? { helper: helperObject() } : {}) })
+    ...(search && ['claude','codex'].includes(p.who) ? { web: true } : {}), ...(editing && !agentOn() ? { edit: true } : {}), ...(agentOn() ? { mode: 'agent' } : {}), ...(!head && helperObject() ? { helper: helperObject() } : {}) })
   // A chip's × turns that option off.
   root.querySelectorAll('[data-off]').forEach(b => b.onclick = async () => {
     const k = b.dataset.off
-    if (k === 'agent') agentMode = false
+    if (k === 'agent') agentOff()
     else if (k === 'all') { if (current) { if (!await sync({ type: 'chatAllowAll', id: current.id, on: false })) return } else allowAllNew = false }
     else if (k === 'web') web = false
     else if (k === 'edit') editing = false
@@ -735,7 +771,7 @@ export function chat(root, state, helpers) {
     render()
   })
   const agentSwitch = root.querySelector('#chat-agent')
-  if (agentSwitch) agentSwitch.onclick = () => { agentMode = !agentMode; render() }
+  if (agentSwitch) agentSwitch.onclick = () => { if (agentOn()) agentOff(); else agentMode = true; render() }
   // Pictures: from the button, by pasting, or by dropping onto the message box.
   const addPictures = async list => {
     const items = [...list], group = pictures, room = 8 - pictures.length - uploads
@@ -797,7 +833,7 @@ export function chat(root, state, helpers) {
     const before = new Set(chats.map(c => c.id))
     const pair = !sides && head ? crypto.randomUUID() : undefined
     keep()
-    const sends = (sides || (head ? [null, null] : [null])).map((c, i) => ({ type: 'chat', ...(c ? { id: c.id } : { project }), ...(pair ? { pair } : {}), ...settings(picks[i]), ...(agentMode && !c && allowAllNew && picks[0].who === 'claude' ? { allowAll: true } : {}), ...(pictures.length && canAgent ? { images: [...pictures] } : {}), prompt }))
+    const sends = (sides || (head ? [null, null] : [null])).map((c, i) => ({ type: 'chat', ...(c ? { id: c.id } : { project }), ...(pair ? { pair } : {}), ...settings(picks[i]), ...(agentOn() && !c && allowAllNew && picks[0].who === 'claude' ? { allowAll: true } : {}), ...(pictures.length && canAgent ? { images: [...pictures] } : {}), prompt }))
     const action = anyRunning ? { ...sends[0], type: 'chatQueue', replace: true }
       : sends.length === 2 ? { type: 'chatPair', sends } : sends[0]
     const ok = await sync(action, isHere)
@@ -870,6 +906,21 @@ function stepsHtml(m, esc) {
 }
 
 // Navigation stays live across pages. Filtering never rebuilds the composer.
+export function resultRevision(chat) {
+  return JSON.stringify(chat.messages.flatMap(m => [m.work, m.changes]
+    .filter(item => ['applied', 'done'].includes(item?.status)).map(item => item.id)))
+}
+
+export function chatState(sides) {
+  if (sides.some(c => c.messages?.some(m => m.asks?.some(a => a.status === 'waiting')))) return 'Waiting for you'
+  if (sides.some(c => c.messages?.some(m => m.changes?.status === 'pending'))) return 'Review edits'
+  if (sides.some(c => c.next)) return sides.some(c => c.next && c.status !== 'running') ? 'Follow-up paused' : 'Follow-up queued'
+  if (sides.some(c => c.status === 'running')) return 'Replying…'
+  if (sides.some(c => c.status === 'failed')) return 'No answer'
+  if (sides.some(c => c.messages?.at(-1)?.stopped)) return 'Stopped'
+  return sides.some(c => c.pair) ? 'Side by side' : ''
+}
+
 export function recents(chats, esc, refresh) {
   const box = document.getElementById('recents')
   if (!box) return
@@ -880,9 +931,14 @@ export function recents(chats, esc, refresh) {
   const matches = new Set(chats.filter(c => !q || chatName(c).toLowerCase().includes(q) || c.messages?.some(m => m.content?.toLowerCase().includes(q))).map(key))
   const listed = chats.filter(c => matches.delete(key(c))).sort((a,b) => (b.updated || b.created || 0) - (a.updated || a.created || 0))
   const active = document.body.dataset.page === 'chat' && chats.find(c => c.id === selected)
+  const groups = new Map()
+  for (const c of chats) {
+    if (!groups.has(key(c))) groups.set(key(c), [])
+    groups.get(key(c)).push(c)
+  }
   const row = c => {
     const on = active && key(c) === key(active)
-    const state = c.status === 'running' ? 'Replying…' : c.status === 'failed' ? 'No answer' : c.pair ? 'Side by side' : ''
+    const state = chatState(groups.get(key(c)))
     return `<button type="button" class="recent ${on ? 'selected' : ''} ${c.archived ? 'archived' : ''}" data-id="${esc(c.id)}" ${on ? 'aria-current="true"' : ''} title="${esc(chatName(c).slice(0, 200))}">
       <span>${esc(chatName(c).slice(0, 120))}</span><small class="${state ? 'state' : ''}">${esc(state || when(c.updated || c.created))}</small></button>`
   }

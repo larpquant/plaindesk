@@ -1,12 +1,15 @@
 // Shows the web pages in a folder, for Preview in Chat. Each folder gets a small server of its own on another port, so a
 // page an AI wrote runs at a different address than Plaindesk: its scripts can never give Plaindesk commands.
 // Only web files inside the folder are sent: nothing hidden, nothing secret-looking, no links that lead outside.
+import { readOffice } from './office.js';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
 import { createReadStream, promises as fs } from 'node:fs';
 import { extname, join, sep } from 'node:path';
 import { pipeline } from 'node:stream';
 import { secretName } from './edit.js';
+import { pagesOf } from './public/preview.js';
+import { constants } from 'node:fs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -20,6 +23,33 @@ const secretContent = /-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_-]?key|secret|
 const KEEP = 4, MAX_JSON = 5 * 1024 * 1024, MAX_HTML = 20 * 1024 * 1024;
 const SKIP = /^(?:node_modules|vendor|__pycache__|venv|env)$/i;
 const allowed = part => part && !part.startsWith('.') && !/[\\\x00-\x1f]/.test(part) && !secretName(part);
+
+export async function readResult(snapshot, id, path, info = false) {
+  const chat = snapshot.chats?.find(item => item.id === id);
+  if (!chat || !snapshot.projects.includes(chat.project) || !path || !path.split('/').every(allowed) ||
+      !pagesOf(chat).includes(path) || /\.html?$/i.test(path)) return null;
+  const file = join(chat.project, path);
+  let handle;
+  try {
+    if (await fs.realpath(file) !== file) return null;
+    handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const stat = await handle.stat();
+    const extension = extname(file).toLowerCase();
+    const type = extension === '.svg' ? 'text/plain; charset=utf-8' : extension === '.bmp' ? 'image/bmp' : extension === '.pdf' ? 'application/pdf' : TYPES[extension]?.startsWith('image/') ? TYPES[extension] : 'text/plain; charset=utf-8';
+    const office = ['.docx', '.xlsx', '.pptx', '.ods', '.odt', '.odp'].includes(extension);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > (office ? 8388608 : type.startsWith('text/') ? 512 * 1024 : MAX_HTML)) return null;
+    const version = [stat.ino, stat.size, stat.ctimeMs, stat.mtimeMs].join('-');
+    if (info) return { version };
+    let bytes = Buffer.alloc(stat.size);
+    if ((await handle.read(bytes)).bytesRead !== stat.size) return null;
+    if (office) bytes = Buffer.from(readOffice(bytes, extension.slice(1)).join(['.xlsx','.ods'].includes(extension) ? '\n\n' : '\n---\n'));
+    if (type === 'application/pdf' && !bytes.subarray(0, 5).equals(Buffer.from('%PDF-'))) return null;
+    if (type.startsWith('text/') && (bytes.includes(0) || secretContent.test(bytes.toString()))) return null;
+    const result = { type, bytes, version };
+    return result;
+  } catch { return null; }
+  finally { await handle?.close(); }
+}
 
 // The file for an address, or null. A folder gives its index.html.
 async function find(project, url) {

@@ -71,6 +71,18 @@ export function effortsFromHelp(help) {
   const list = match ? match[1].split(',').map(e => e.trim()).filter(e => /^[a-z]{2,12}$/.test(e)) : [];
   return list.length >= 2 ? list : CLAUDE_EFFORTS;
 }
+export function withUltracode(id, version) {
+  const v = /^(\d+)\.(\d+)\.(\d+)/.exec(String(version)), m = /^claude-([a-z]+)-(\d+)(?:-(\d+))?/.exec(id);
+  if (!v || !m) return false;
+  const [major, minor, patch] = v.slice(1).map(Number), model = Number(m[2]) + Number(m[3] || 0) / 10;
+  const since = { opus: 4.7, sonnet: 5, haiku: 5.5, fable: 5 }[m[1]];
+  return (major - 2 || minor - 1 || patch - 203) >= 0 && since !== undefined && model >= since;
+}
+let claudeVersion;
+async function claudeCodeVersion() {
+  if (!claudeVersion) claudeVersion = Promise.resolve().then(() => exec('claude', ['--version'], { timeout: 5000 })).then(result => result.stdout.trim(), () => '');
+  return claudeVersion;
+}
 let claudeEfforts;
 async function claudeEffortList() {
   // In a function of its own: a program that is blocked or made for another processor throws at once.
@@ -101,8 +113,8 @@ export async function codexModels(dir) {
   return []; // Codex not set up: its default model only
 }
 export async function cloudModels() {
-  const efforts = await claudeEffortList();
-  const claude = CLAUDE_MODELS.map(([id, name, note]) => ({ id, name, efforts, ...(note ? { note } : {}) }));
+  const [efforts, version] = await Promise.all([claudeEffortList(), claudeCodeVersion()]);
+  const claude = CLAUDE_MODELS.map(([id, name, note]) => ({ id, name, efforts, ...(withUltracode(id, version) ? { ultracode: true } : {}), ...(note ? { note } : {}) }));
   const gemini = GEMINI_MODELS.map(([id, name, note]) => ({ id, name, efforts: [], ...(note ? { note } : {}) }));
   const codex = await codexModels(process.env.CODEX_HOME || join(homedir(), '.codex'));
   return { claude, codex, gemini };

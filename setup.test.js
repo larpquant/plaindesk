@@ -4,6 +4,15 @@ import { assistants, anyReady, bestAssistant, setupHtml } from './public/setup.j
 const esc = s => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 const state = (providers = {}, models = []) => ({ providers, models, model: 'qwen3.5:4b' });
 
+test('setup distinguishes missing software from missing sign-in and models', () => {
+  const html = setupHtml({ ...state({ claude: true }), installed: { gemini: true, ollama: true, codex: false } }, esc);
+  assert.match(html, /Installed. Sign in with Google/);
+  assert.match(html, /No usable local model/);
+  assert.match(html, /Not found. Connect Codex/);
+  assert.match(html, /may still need to sign in/);
+  assert.doesNotMatch(html, /Get Ollama|@google\/gemini-cli/);
+});
+
 test('says which AIs are ready', () => {
   assert.deepEqual(assistants(state({ claude: true })).map(a => [a.id, a.ready]), [['ollama', false], ['claude', true], ['codex', false], ['gemini', false]]);
   assert.equal(anyReady(state()), false);

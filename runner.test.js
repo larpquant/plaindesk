@@ -19,6 +19,15 @@ test('runs CLIs through stdin and parses final output', async () => {
   } finally { process.env.PATH = old; await rm(dir, { recursive: true, force: true }); }
 });
 
+import { withUltracode } from './runner.js';
+test('Ultracode is offered by Claude models that support it, from the version of Claude Code that has it', () => {
+  const on = (id, version) => withUltracode(id, version);
+  for (const id of ['claude-opus-5-6', 'claude-sonnet-5', 'claude-haiku-5-5', 'claude-opus-4-7', 'claude-opus-4-8', 'claude-fable-5-2']) assert.equal(on(id, '2.1.354 (Claude Code)'), true, id);
+  for (const id of ['claude-opus-4-6', 'claude-sonnet-4-6', 'claude-haiku-4-5']) assert.equal(on(id, '2.1.354 (Claude Code)'), false, id);
+  assert.equal(on('claude-opus-5-6', '2.1.203 (Claude Code)'), true); assert.equal(on('claude-opus-5-6', '2.1.202 (Claude Code)'), false);
+  assert.equal(on('claude-opus-5-6', '3.0.0 (Claude Code)'), true); assert.equal(on('claude-opus-5-6', ''), false);
+});
+
 test('a signed-in Gemini CLI can plan a team job with the selected model', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gemini-plan-'));
   const { HOME, PATH, GEMINI_API_KEY } = process.env;

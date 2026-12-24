@@ -1,6 +1,6 @@
 import {renderDiff} from './diff.js'
 import {chat} from './chat.js'
-import {projects, prefillProject, checks, checkOptions} from './projects.js'
+import {projects, prefillProject, checks, checkOptions, teamBoard, bindHelpers} from './projects.js'
 import {anyReady, bestAssistant, setupHtml, bindSetup, copyText} from './setup.js'
 import {savedDrafts} from './drafts.js'
 import {closePreview} from './preview.js'
@@ -565,7 +565,11 @@ function update(){
   if(dialogTask){
     const current=state.tasks.find(t=>t.id===dialogTask.dataset.id)
     if(current && (current.status!==dialogTask.dataset.status || (current.proposal?.id||'')!==dialogTask.dataset.proposal)){openTask(current.id);document.querySelector('dialog').scrollTop=0}
-    else if(current)dialogTask.querySelector('.task-console').innerHTML=renderLogs(current)
+    else if(current){
+      dialogTask.querySelector('.task-console').innerHTML=renderLogs(current)
+      if(!current.lite)dialogTask.querySelector('.team-board').innerHTML=teamBoard(current.steps,ui.esc)
+      if(!current.lite)bindHelpers(dialogTask,current.id,sync)
+    }
   }
   for(const pre of document.querySelectorAll('#live pre,.task-console pre'))pre.scrollTop=pre.scrollHeight
   if(list.dataset.key===key)return
@@ -606,6 +610,7 @@ async function openTask(id){
   show(names[t.agent]+' · '+t.status,`<div id="task" data-status="${esc(t.status)}" data-proposal="${esc(t.proposal?.id||'')}" data-id="${esc(id)}"><p>${esc(t.project)}</p>${t.output?`<div class="row"><h3>Result</h3><button id="copy-result">Copy result</button></div><pre>${esc(t.output)}</pre>`:''}<details ${t.output?'':'open'}><summary>Your instructions</summary><pre>${esc(t.prompt)}</pre></details>
     ${['review','completed','undone'].includes(t.status)&&t.proposal?reviewPanel(t):''}
     ${t.repository?repositoryReport(t.repository):''}
+    <div class="team-board">${teamBoard(t.steps,esc)}</div>
     ${t.context?`<details><summary>Project notes it was given</summary><pre>${esc(t.context)}</pre></details>`:''}
     ${t.steps?.length?`<h3>Progress</h3>${t.steps.map(s=>`<details><summary>${esc(s.role)} · ${esc(names[s.agent]||s.agent)} · ${esc(s.status)}${s.fallback?' · standard assignments used':''}</summary><strong>Instructions</strong><pre>${esc(s.prompt||'')}</pre>${s.output?`<strong>Output</strong><pre>${esc(s.output)}</pre>`:''}</details>`).join('')}`:''}
     <details ${t.status==='running'?'open':''}><summary>Terminal output</summary><div class="task-console">${renderLogs(t)}</div></details>
@@ -615,6 +620,7 @@ async function openTask(id){
     ${!active(t)&&t.agent!=='terminal'&&!t.planId?'<button id="reuse">Reuse task</button>':''}
     ${t.status==='completed'?'<button class="primary" id="append">Copy to project notes</button>':''}</div></div>`)
   const dialog=document.querySelector('dialog')
+  if(dialog.querySelector('#task'))bindHelpers(dialog,t.id,sync)
   const copyResult=dialog.querySelector('#copy-result')
   if(copyResult)copyResult.onclick=async()=>{
     copyResult.textContent=await copyText(t.output)?'Copied':'Copy failed'

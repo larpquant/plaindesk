@@ -26,6 +26,14 @@ Something stuck, or did you get a new version? Double-click `Start Plaindesk` ag
 
 The first time you start, Plaindesk makes a folder called **Plaindesk Projects** in your home folder. The things you make are saved there.
 
+More things you can do:
+
+- **Assistants** (in a new chat): start with ready-made instructions for a document, spreadsheet, presentation or research question, or save your own.
+- **Documents** (chat options): open Word, Excel, PowerPoint, OpenDocument and CSV files as plain text, and save a new copy. Layout, formulas and pictures are left out. You can also tidy a folder, with undo.
+- **Preview**: see the pages, documents, tables, pictures and PDFs a chat made.
+- **Scheduled jobs** (Settings): let an AI answer the same question every day or week. A Plaindesk window must be open and the computer awake. Scheduled jobs cannot change files or run commands.
+- **More connections** (Settings): use another AI service with your own key, chat from your phone on your own network, or through your own Telegram, Slack or Discord bot. The last two only reach a local Ollama model, never your files. All of it is off until you turn it on, and it is new: not every service has been tried with a real account.
+
 If you want, you can let an AI work without asking each time, with [Agent mode, Allow everything](docs/details.md#agent-mode) or [Let it change files by itself](docs/details.md#file-changes-in-quick-jobs-and-projects). All three are off until you switch them on.
 
 ## Your privacy
@@ -33,7 +41,7 @@ If you want, you can let an AI work without asking each time, with [Agent mode, 
 - What you send goes to the AI you picked. Claude, Codex and Gemini are online. Ollama stays on your Mac.
 - Your chats, tasks, rules and notes are saved in plain text in `~/.plaindesk/`, and only your user can read them. Keep passwords and keys out of them.
 - Plaindesk also reads the history that Claude Code, Codex and Gemini keep on your Mac, to show past sessions, search and usage. It stays on your Mac unless you choose to continue one of those sessions.
-- Plaindesk has no account and no tracking. It only listens on your own Mac; do not open it to the internet.
+- Plaindesk has no account and no tracking. It only listens on your own Mac, unless you turn on **Local network chat**, which lets devices you pair ask a local model questions over your own network. Do not open it to the internet.
 
 ## More
 

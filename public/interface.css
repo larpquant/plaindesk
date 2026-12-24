@@ -78,6 +78,12 @@
   --shadow: 0 12px 38px #0005, 0 3px 8px #0002, 0 0 0 1px #ffffff10;
   --lift: 0 4px 26px #0002;
 }
+:root[data-accent=blue] { --accent:#345987; --wash:#e6eef9 }
+:root[data-accent=plum] { --accent:#76466e; --wash:#f4eaf2 }
+:root[data-accent=earth] { --accent:#79492e; --wash:#f7ece3 }
+:root[data-palette=dark][data-accent=blue] { --accent:#accaf4; --wash:#27394d }
+:root[data-palette=dark][data-accent=plum] { --accent:#e7b8dc; --wash:#463141 }
+:root[data-palette=dark][data-accent=earth] { --accent:#eac4ad; --wash:#47372c }
 [hidden] { display: none !important }
 ::selection { background: color-mix(in srgb, var(--accent) 23%, transparent) }
 body, main, .wrap { color: var(--text); background: var(--bg) }

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn as realSpawn } from 'node:child_process';
 import { decide, describe as describeTool, runSession } from './agent.js';
 import { snapshotTree, changedFiles, undoWork, gitStatus, commitFiles, scanStaged } from './work.js';
 import { createQueue } from './queue.js';
@@ -213,6 +213,53 @@ test('the real secret scan refuses a staged key (made up at run time, so this fi
   execFileSync('git', ['rm', '-q', '--cached', 'conf.js'], { cwd: dir });
   writeFileSync(join(dir, 'ok.js'), 'const a = 1\n'); execFileSync('git', ['add', 'ok.js'], { cwd: dir });
   assert.equal(scanStaged(dir, process.env), null);
+});
+
+test('a waiting MCP approval survives a long sequence of other requests', async () => {
+  const project = repo(), file = join(folder(), 'state');
+  let answer;
+  const runSession = async ({ onAsk }) => {
+    const pending = onAsk({ tool: 'mcp__notes__find', detail: 'find notes' });
+    for (let i = 0; i < 50; i++) await onAsk({ tool: 'Bash', title: 'Command' });
+    answer = await pending;
+    return { answer: 'done' };
+  };
+  const queue = createQueue({ file, projects: [project], runAgent: async () => 'unused', runSession });
+  queue.dispatch({ type: 'chat', project, agent: 'claude', prompt: 'go', mode: 'agent', allowAll: true });
+  await new Promise(resolve => setImmediate(resolve));
+  const chat = queue.snapshot().chats[0], asks = chat.messages.at(-1).asks;
+  assert.equal(asks.length, 40);
+  assert.equal(asks[0].status, 'waiting');
+  queue.dispatch({ type: 'chatAnswer', id: chat.id, askId: asks[0].id, allow: false });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(answer, false);
+  queue.close();
+});
+
+test('MCP requests stay manual and blocking a tool denies pending and later requests', async () => {
+  const project = repo(), file = join(folder(), 'state'), name = 'mcp__notes__find';
+  const answers = [];
+  const runSession = async args => {
+    const request = { tool: name, title: 'Find notes', detail: 'private query' };
+    answers.push(await args.onAsk(request));
+    answers.push(await args.onAsk(request));
+    return { answer: 'done' };
+  };
+  const options = { file, projects: [project], runAgent: async () => 'unused', runSession };
+  const queue = createQueue(options);
+  queue.dispatch({ type: 'chat', project, agent: 'claude', prompt: 'go', mode: 'agent', allowAll: true });
+  const chat = queue.snapshot().chats[0];
+  queue.dispatch({ type: 'chatAllowAll', id: chat.id, on: true });
+  assert.match(queue.snapshot().chats[0].messages.at(-1).asks[0].detail, /private query/);
+  assert.throws(() => queue.dispatch({ type: 'toolPolicy', name: 'unknown', blocked: false }));
+  queue.dispatch({ type: 'toolPolicy', name, blocked: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(answers, [false, false]);
+  queue.close();
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /private query/);
+  const reopened = createQueue(options);
+  assert.deepEqual(reopened.snapshot().tools, [{ name, blocked: true }]);
+  reopened.close();
 });
 
 test('Allow everything: what is waiting is allowed, later questions are allowed at once and still listed', async () => {
@@ -433,4 +480,114 @@ test('a local model gets the files named with @, only from the folder source lis
   assert.match(seen, /--- notes\.js ---\nconst answer = 42;/);
   assert.ok(!seen.includes('--- ../secret.txt'));
   q.close();
+});
+
+function fakeTeam({ quietEnd = false } = {}) {
+  const log = { answers: {}, closedAt: null, args: null };
+  const command = (_c, args) => {
+    const child = new EventEmitter(); log.args = args;
+    child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.pid = undefined; child.kill = () => {};
+    const say = o => child.stdout.emit('data', Buffer.from(JSON.stringify(o) + '\n')), tasks = list => say({ type: 'system', subtype: 'background_tasks_changed', tasks: list });
+    const ask = (id, tool_name, input) => say({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name, input } });
+    let step = 0;
+    child.stdin = new EventEmitter();
+    child.stdin.write = line => { const m = JSON.parse(line);
+      if (m.type === 'user') setTimeout(() => ask('flow', 'Workflow', { script: "export const meta = { name: 'fix', description: 'Fix two files' }" }), 1);
+      if (m.type === 'control_response') { log.answers[m.response.request_id] = m.response.response.behavior;
+        if (++step === 1) { tasks([{ task_id: 't1', task_type: 'local_workflow', description: 'Fix two files' }]);
+          say({ type: 'system', subtype: 'task_progress', task_id: 't1', workflow_progress: [{ type: 'workflow_agent', label: 'fix-math', state: 'start' }] });
+          say({ type: 'system', subtype: 'task_progress', task_id: 't1', workflow_progress: [{ type: 'workflow_agent', label: 'fix-math', state: 'done' }] });
+          say({ type: 'result', subtype: 'success', is_error: false, result: 'The helpers are working.' });
+          setTimeout(() => { if (log.closedAt === null) { ask('safe', 'Write', { file_path: join(log.dir, 'notes.txt') }); ask('secret', 'Write', { file_path: join(log.dir, '.env.local') }); } else child.emit('close', 0); }, 10); }
+        if (step === 3) { tasks([]); if (!quietEnd) say({ type: 'result', subtype: 'success', is_error: false, result: 'Both files are done.' }); } }
+    };
+    child.stdin.end = () => { log.closedAt ??= step; setTimeout(() => child.emit('close', 0), 1); };
+    return child;
+  };
+  return { command, log };
+}
+test('ultracode: the line to Claude stays open until its helpers are done, and their changes follow the same rules', async () => {
+  const dir = repo(), { command, log } = fakeTeam(), steps = []; log.dir = dir;
+  const asked = [];
+  const r = await runSession({ agent: 'claude', project: dir, prompt: 'go', mode: 'agent', cloudModel: 'claude-opus-5-6', effort: 'ultracode', command, onStep: s => steps.push(s.text), onAsk: async q => { asked.push(q.title); return true; } });
+  assert.equal(r.answer, 'Both files are done.');
+  assert.deepEqual(log.answers, { flow: 'allow', safe: 'allow', secret: 'deny' });
+  assert.deepEqual(asked, [], 'choosing Ultracode is the yes to starting helpers');
+  assert.equal(log.args[log.args.indexOf('--effort') + 1], 'ultracode');
+  assert.equal(steps.filter(s => s === 'Helper: fix-math').length, 1);
+});
+test('without ultracode Claude asks before it starts a team of helpers, in plain words', async () => {
+  const dir = repo(), { command, log } = fakeTeam(), asked = []; log.dir = dir;
+  await runSession({ agent: 'claude', project: dir, prompt: 'go', mode: 'agent', effort: 'max', command, onAsk: async q => { asked.push([q.title, q.detail]); return true; } });
+  assert.deepEqual(asked, [['Start a team of helpers', 'Fix two files']]);
+});
+test('ultracode: a run whose helpers end without another answer still finishes', async () => {
+  const dir = repo(), { command, log } = fakeTeam({ quietEnd: true }); log.dir = dir;
+  const r = await runSession({ agent: 'claude', project: dir, prompt: 'go', mode: 'agent', effort: 'ultracode', command, settle: 20 });
+  assert.equal(r.answer, 'The helpers are working.');
+});
+test('ultracode: Claude can still ask while it finishes up after its helpers, however long that takes', async () => {
+  const dir = repo(), asked = [], log = { closed: false, answers: {} };
+  const command = () => {
+    const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.stdin = new EventEmitter(); child.kill = () => {};
+    const say = o => child.stdout.emit('data', Buffer.from(JSON.stringify(o) + '\n')), tasks = list => say({ type: 'system', subtype: 'background_tasks_changed', tasks: list });
+    child.stdin.write = line => { const m = JSON.parse(line);
+      if (m.type === 'user') setTimeout(() => {
+        tasks([{ task_id: 't1', task_type: 'local_workflow' }]);
+        say({ type: 'result', subtype: 'success', is_error: false, result: 'The helpers are working.' });
+        tasks([{ task_id: 'b1', task_type: 'local_bash' }, { task_id: 'm1', task_type: 'something_new' }]);
+        say({ type: 'system', subtype: 'init', session_id: 'abc-session-1' });
+        setTimeout(() => { if (log.closed) return child.emit('close', 0);
+          say({ type: 'control_request', request_id: 'last', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'npm test' } } }); }, 60);
+      }, 1);
+      if (m.type === 'control_response') { log.answers[m.response.request_id] = m.response.response.behavior; say({ type: 'result', subtype: 'success', is_error: false, result: 'Tested and done.' }); } };
+    child.stdin.end = () => { log.closed = true; setTimeout(() => child.emit('close', 0), 100); };
+    return child;
+  };
+  const r = await runSession({ agent: 'claude', project: dir, prompt: 'go', mode: 'agent', effort: 'ultracode', command, settle: 15, onAsk: async q => { asked.push(q.detail); return true; } });
+  assert.deepEqual(asked, ['npm test']); assert.deepEqual(log.answers, { last: 'allow' }); assert.equal(r.answer, 'Tested and done.');
+});
+test('Stop also ends the commands Claude and its helpers started, though they run in groups of their own', { skip: process.platform === 'win32' }, async () => {
+  const dir = folder(), file = join(dir, 'pid'), c = new AbortController();
+  const claude = `const { spawn } = require('child_process');
+    spawn('/bin/sh', ['-c', 'sleep 40 & echo "$$ $!" > pid; wait'], { detached: true, stdio: 'ignore' });
+    setInterval(() => {}, 1000);`;
+  const run = runSession({ agent: 'claude', project: dir, prompt: 'go', mode: 'agent', signal: c.signal, command: (_c, _a, options) => realSpawn(process.execPath, ['-e', claude], options) });
+  const deadline = Date.now() + 5000;
+  while (!existsSync(file) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
+  if (!existsSync(file)) { c.abort(); await assert.rejects(run); assert.fail('Missing command IDs'); }
+  await new Promise(r => setTimeout(r, 30));
+  const pids = readFileSync(file, 'utf8').split(' ').map(Number), alive = p => { try { process.kill(p, 0); return true; } catch { return false; } };
+  assert.equal(pids.length, 2); assert.ok(pids.every(alive));
+  c.abort(); await assert.rejects(run, /cancelled/); await new Promise(r => setTimeout(r, 150));
+  const left = pids.filter(alive); left.forEach(p => process.kill(p, 'SIGKILL'));
+  assert.deepEqual(left, [], 'nothing keeps running');
+});
+
+test('central connections persist disabled, require consent and only enter Claude Agent arguments', async () => {
+  const project = folder(), file = join(project, 'state');
+  const options = { file, projects:[project], runAgent:async()=>assert.fail() };
+  const queue = createQueue(options);
+  const action = { type:'connection', name:'notes', op:'add', port:8123 };
+  assert.throws(() => queue.dispatch({...action,name:'../bad'}));
+  queue.dispatch(action);
+  assert.equal(queue.snapshot().connections[0].enabled,false);
+  assert.throws(() => queue.dispatch({...action,op:'enable'}));
+  queue.dispatch({...action,op:'enable',consent:true});
+  queue.close();
+  const reopened = createQueue(options), connections = reopened.snapshot().connections;
+  for (const mode of ['agent','read']) {
+    const command = fakeClaude(child => {
+      out(child,{type:'result',result:'ok'});
+      child.emit('close',0);
+    });
+    await runSession({agent:'claude',project,prompt:'check',mode,command,connections});
+    const args = fakeClaude.last.args, index = args.indexOf('--mcp-config');
+    if (mode === 'agent') assert.deepEqual(JSON.parse(args[index+1]),{mcpServers:{'desk-notes':{type:'http',url:'http://127.0.0.1:8123/mcp'}}});
+    else assert.equal(index,-1);
+  }
+  reopened.dispatch({...action,op:'disable'});
+  reopened.dispatch({...action,op:'remove'});
+  assert.deepEqual(reopened.snapshot().connections,[]);
+  reopened.close();
 });
