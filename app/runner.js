@@ -72,7 +72,7 @@ export function localAgent(request, { run = runOther, choose = agentModel, guard
     try {
       if (!await ollamaCall('create', { model: SMALL, from: model, parameters: { num_ctx: windows[request.agent] || windows.opencode }, stream: false })) throw new Error('Ollama could not prepare its model. Restart Ollama and try again.');
       return await run({ ...request, localModel: SMALL, signal: request.signal ? AbortSignal.any([request.signal, controller.signal]) : controller.signal });
-    } catch (error) { throw !controller.signal.aborted ? error : new Error(request.agent === 'hermes' ? `${model} is too big to run together with Hermes right now. Close unused apps, or add a smaller Ollama model such as qwen3.5:4b.` : pressureError); }
+    } catch (error) { throw !controller.signal.aborted ? error : new Error(['hermes', 'openclaw'].includes(request.agent) ? `${model} is too big to run together with ${request.agent === 'hermes' ? 'Hermes' : 'OpenClaw'} right now. Close unused apps, or add a smaller Ollama model such as qwen3.5:4b.` : pressureError); }
     finally {
       clearInterval(monitor);
       await ollamaCall('generate', { model: SMALL, keep_alive: 0 }); // give the memory back
@@ -275,7 +275,7 @@ export function codexProgress(event, onStep) {
 }
 export function runAgent({ agent, project, prompt, signal, onText, onStep, onUsage, planSize = 0, write = false, model, messages, timeout = TIMEOUT, claudeLogin = false, web = false, cloudModel, effort } = {}) {
   if (isOther(agent)) {
-    if (write || effort !== undefined || model !== undefined || typeof project !== 'string' || !isAbsolute(project) || typeof prompt !== 'string' || !prompt.trim() || prompt.length > 100000 || !(cloudModel === undefined || { opencode: ['this-mac', 'free-online'], hermes: ['this-mac', 'own-setup'] }[agent]?.includes(cloudModel))) return Promise.reject(new Error('Invalid agent request'));
+    if (write || effort !== undefined || model !== undefined || typeof project !== 'string' || !isAbsolute(project) || typeof prompt !== 'string' || !prompt.trim() || prompt.length > 100000 || !(cloudModel === undefined || { opencode: ['this-mac', 'free-online'], hermes: ['this-mac', 'own-setup'], openclaw: ['this-mac', 'own-setup'] }[agent]?.includes(cloudModel))) return Promise.reject(new Error('Invalid agent request'));
     return cloudModel === 'this-mac' ? localAgent({ agent, project, prompt, signal, onText, onStep }) : runOther({ agent, project, prompt, signal, onText, onStep });
   }
   if ((onStep !== undefined && typeof onStep !== 'function') || (onUsage !== undefined && typeof onUsage !== 'function')) return Promise.reject(new Error('Invalid agent request'));

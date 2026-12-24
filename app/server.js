@@ -1,6 +1,6 @@
 import { organize } from './tidy.js';
 import { providerService } from './connections.js';
-import { installedACP, hermesReady } from './acp.js';
+import { installedACP, hermesReady, openClawReady } from './acp.js';
 import { otherAgents, isOther } from './public/agents.js';
 import { remoteService } from './sharing.js';
 import { messenger } from './messengers.js';
@@ -78,7 +78,9 @@ async function workspaceSnapshot(queue) {
   const snap = queue.snapshot(), others = process.platform === 'darwin' ? installedACP() : new Map(); // they need the lock of macOS
   // OpenCode with a model of this Mac is free and private; its free online models have a daily limit.
   if (others.has('opencode')) cloud.opencode = [...(models.length ? [{ id: 'this-mac', name: 'OpenCode on this Mac', note: 'Free and private, with your Ollama model. Can be slow.', efforts: [] }] : []), { id: 'free-online', name: 'OpenCode free online', note: 'Free, with a daily limit. Messages go to OpenCode.', efforts: [] }];
-  if (others.has('hermes')) cloud.hermes = [...(models.length ? [{ id: 'this-mac', name: 'Hermes on this Mac', note: 'Free and private, with your Ollama model. Slow.', efforts: [] }] : []), ...(hermesReady() ? [{ id: 'own-setup', name: 'Hermes with your setup', note: 'Uses the model you chose in Hermes. That can cost money.', efforts: [] }] : [])];
+  // The others: with a model of this Mac, or the way you set them up yourself.
+  for (const [id, name, ready, note] of [['hermes', 'Hermes', hermesReady, 'Uses the model you chose in Hermes. That can cost money.'], ['openclaw', 'OpenClaw', openClawReady, 'Through its own background service, with the permissions and model you chose there. That can cost money.']])
+    if (others.has(id)) cloud[id] = [...(models.length ? [{ id: 'this-mac', name: name + ' on this Mac', note: 'Free and private, with your Ollama model. Slow.', efforts: [] }] : []), ...(ready() ? [{ id: 'own-setup', name: name + ' with your setup', note, efforts: [] }] : [])];
   return {
     ...snap, ...(Array.isArray(snap.tasks) ? { tasks: lightTasks(snap.tasks) } : {}),
     folderLabels:queue.registry?.labels, canPickFolder:!!queue.registry,

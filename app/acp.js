@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { accessSync, constants, existsSync, mkdirSync, openSync, readSync, closeSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, mkdirSync, openSync, readSync, readdirSync, closeSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
 
@@ -79,14 +79,50 @@ export function confine(tool, own, home = homedir()) {
 }
 
 // How much text Ollama keeps ready for each agent. More fills the memory of a small Mac.
-export const windows = { opencode: 16384, hermes: 16384 };
+export const windows = { opencode: 16384, hermes: 16384, openclaw: 16384 };
 // Did you set up Hermes yourself (`hermes setup`)? Then it can also be used with the model you chose there.
 export const hermesReady = (home = homedir()) => existsSync(join(home, '.hermes', 'config.yaml'));
+// The same for OpenClaw (`openclaw onboard`): that one answers through its own background service.
+export const openClawReady = (home = homedir()) => existsSync(join(home, '.openclaw', 'openclaw.json'));
 // JSON is also valid YAML. No notes about you, no extra questions to the model in the background.
 // It asks for a window of 64,000 because of its many tools; the relay below leaves out the ones the lock blocks anyway.
 export function hermesSettings(model, url) {
   return JSON.stringify({ model: { default: model, provider: 'custom', base_url: url, context_length: 65536, ollama_num_ctx: 65536 },
     memory: { memory_enabled: false, user_profile_enabled: false, nudge_interval: 0 }, skills: { creation_nudge_interval: 0 } }, null, 2);
+}
+// OpenClaw gets one tool, reading, and only the model of this Mac.
+export function openClawSettings(model, workspace) {
+  return JSON.stringify({ agents: { defaults: { model: { primary: 'ollama/' + model }, contextInjection: 'never', ...(workspace ? { workspace } : {}) } }, tools: { allow: ['read'] },
+    models: { mode: 'replace', providers: { ollama: { baseUrl: 'http://127.0.0.1:11434', api: 'ollama', apiKey: 'ollama-local',
+      models: [{ id: model, name: model, reasoning: false, input: ['text'], contextWindow: windows.openclaw, maxTokens: 4096, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }] } } } }, null, 2);
+}
+// One answer from a program that prints JSON when it is done.
+function oneAnswer(child, prompt, signal) {
+  return new Promise((resolve, reject) => {
+    let out = '';
+    const end = (error, answer) => { signal.removeEventListener('abort', stop); if (error) reject(Error(error)); else resolve(answer); };
+    const stop = () => end(signal.reason?.name === 'TimeoutError' ? 'It took too long to answer.' : 'Agent run cancelled');
+    signal.addEventListener('abort', stop, { once: true });
+    if (signal.aborted) return stop();
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', part => { if ((out += part).length > 8388608) end('It sent too much.'); });
+    child.stderr?.resume();
+    child.stdin.on('error', () => { /* it closed early; the end says why */ });
+    child.once('error', () => end('It could not start.'));
+    child.once('close', () => {
+      let data; try { data = JSON.parse(out); } catch { /* no answer */ }
+      if (data?.ok && typeof data.final === 'string' && data.final.trim()) return end(null, data.final.slice(0, 64000));
+      end(typeof data?.error?.message === 'string' ? 'It answered with an error: ' + data.error.message.slice(0, 200) : 'It could not start or gave no answer. Open it once in Terminal to check that it works.');
+    });
+    child.stdin.end(prompt);
+  });
+}
+// It can read files but not list them, so it is told what is there. Hidden files are left out.
+function filesIn(project) {
+  try {
+    const names = readdirSync(project, { withFileTypes: true }).filter(f => !f.name.startsWith('.')).slice(0, 100).map(f => f.name + (f.isDirectory() ? '/' : ''));
+    return `The folder ${project} has: ${names.join(', ') || 'no files'}. You can read files in it, not change them.\n\n`;
+  } catch { return ''; }
 }
 // Stands between Hermes and Ollama for one answer: only its reading tools go along, so the small window is enough.
 // A chat that does not fit gets a clear error, because Ollama would leave out the beginning without telling.
@@ -213,14 +249,28 @@ export async function runOther({ agent, project, prompt, signal, onText, onStep,
   const apart = agent === 'hermes' && localModel;
   const line = apart && await relay(undefined, localModel, project);
   if (apart) { env.HERMES_HOME = own; writeFileSync(join(own, 'config.yaml'), hermesSettings(localModel, line.url), { mode: 0o600 }); }
-  let child;
+  let child, args = tool.args, run;
+  const once = agent === 'openclaw' && localModel;
+  if (once) {
+    // A fresh folder for each answer: OpenClaw locks its folder, and a stopped answer would leave the lock behind.
+    run = join(own, 'run-' + randomUUID()); mkdirSync(run, { mode: 0o700 });
+    writeFileSync(join(run, 'config.json'), openClawSettings(localModel, join(run, 'workspace')), { mode: 0o600 });
+    Object.assign(env, { TMPDIR: run, OPENCLAW_STATE_DIR: run, OPENCLAW_CONFIG_PATH: join(run, 'config.json') });
+    args = ['agent', 'exec', '--message-file', '-', '--config', join(run, 'config.json'), '--cwd', project, '--local-model-lean', '--code-mode', 'direct', '--thinking', 'off', '--json'];
+  }
   try {
-    child = launch('/usr/bin/sandbox-exec', ['-p', confine({ ...tool, home: apart ? [] : tool.home || [] }, own), tool.file, ...tool.args],
+    child = launch('/usr/bin/sandbox-exec', ['-p', confine({ ...tool, home: apart || once ? [] : tool.home || [] }, own), tool.file, ...args],
       { cwd: project, detached: true, stdio: ['pipe', 'pipe', 'pipe'], shell: false, env });
     const limit = AbortSignal.timeout(time);
+    if (once) {
+      const answer = await oneAnswer(child, filesIn(project) + prompt, signal ? AbortSignal.any([signal, limit]) : limit);
+      onText?.(answer);
+      return answer;
+    }
     return (await acpSession(child, project, prompt, signal ? AbortSignal.any([signal, limit]) : limit, { onText, onStep })).answer;
   } finally {
     if (line) line.close();
     if (child?.pid) try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
+    if (run) rmSync(run, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }

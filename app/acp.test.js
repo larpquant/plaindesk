@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { READING, relay, installedACP, runOther, confine, openCodeSettings, hermesSettings, windows } from './acp.js';
+import { READING, openClawSettings, relay, installedACP, runOther, confine, openCodeSettings, hermesSettings, windows } from './acp.js';
 import { otherIds } from './public/agents.js';
 import { createQueue } from './queue.js';
 import { localAgent, localModels, agentModel } from './runner.js';
@@ -165,4 +165,22 @@ test('the relay for Hermes passes on reading tools only, and says so when a chat
   const long = await post(url, { messages: [{ role: 'user', content: 'x'.repeat(windows.hermes * 4) }] });
   assert.equal(long.status, 400); assert.match((await long.json()).error.message, /context length/); assert.equal(got.length, 1);
   assert.equal((await post(url.replace(/\/[0-9a-f-]{36}/, ''), {})).status, 404);
+});
+
+test('OpenClaw on this Mac answers once, without its background service, and can only read', { skip: mac }, async t => {
+  const dir = folder(t), file = join(dir, 'openclaw'), data = join(dir, 'data'); mkdirSync(join(dir, 'work')); writeFileSync(join(dir, 'work', 'plan.txt'), 'x'); writeFileSync(join(dir, 'work', '.env'), 'x');
+  const make = body => { writeFileSync(file, `#!${process.execPath}
+let p = ''; process.stdin.on('data', d => p += d).on('end', () => { const fs = require('fs'), a = process.argv.slice(2), at = k => a[a.indexOf(k) + 1]; ${body} });`, { mode: 0o755 }); return () => new Map([['openclaw', { file, args: ['acp'], home: ['.openclaw'] }]]); };
+  const go = (find, more) => runOther({ agent: 'openclaw', project: join(dir, 'work'), prompt: 'When?', find, data, localModel: 'small:4b', ...more });
+  const parts = [], answer = JSON.parse(await go(make(`const c = JSON.parse(fs.readFileSync(at('--config'), 'utf8')); let made = 'yes'; try { fs.writeFileSync('new.txt', 'x'); } catch { made = 'no'; }
+    console.log(JSON.stringify({ ok: true, final: JSON.stringify({ start: a.slice(0, 2), cwd: at('--cwd'), tools: c.tools, model: c.agents.defaults.model.primary, home: process.env.OPENCLAW_STATE_DIR, made, p }) }));`), { onText: x => parts.push(x) }));
+  assert.deepEqual(answer.start, ['agent', 'exec']); assert.equal(answer.cwd, join(dir, 'work')); assert.deepEqual(answer.tools, { allow: ['read'] });
+  assert.equal(answer.model, 'ollama/small:4b'); assert.equal(answer.made, 'no'); assert.match(answer.p, /plan\.txt/); assert.match(answer.p, /When\?$/); assert.doesNotMatch(answer.p, /\.env/);
+  assert.equal(parts.length, 1); assert.ok(answer.home.startsWith(join(data, 'openclaw'))); assert.equal(existsSync(answer.home), false);
+  await assert.rejects(go(make(`console.log(JSON.stringify({ ok: false, error: { message: 'model is missing' } })); process.exitCode = 1;`)), /model is missing/);
+  await assert.rejects(go(make('process.exit(1);')), /Terminal/);
+  await assert.rejects(go(make('setInterval(() => {}, 1000);'), { time: 700 }), /too long/);
+  const stop = new AbortController(); setTimeout(() => stop.abort(), 500);
+  await assert.rejects(go(make('setInterval(() => {}, 1000);'), { signal: stop.signal }), /cancelled/);
+  assert.match(JSON.parse(openClawSettings('m')).models.providers.ollama.baseUrl, /127\.0\.0\.1:11434$/);
 });
