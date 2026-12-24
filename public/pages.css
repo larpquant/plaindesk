@@ -1,0 +1,292 @@
+/* Tools, setup and preferences share the same surfaces as the chat composer. */
+body:not([data-page=chat]) .wrap {
+  width: 100%; max-width: 1140px; margin-inline: auto; padding: 46px clamp(24px, 4vw, 58px) 76px;
+}
+body:is([data-page=tasks],[data-page=memory],[data-page=settings]) .wrap,
+body[data-page=project-mode] .wrap:has(.project-layout.solo) { max-width: 890px }
+body:not([data-page=chat]) .headline { gap: 12px; padding: 0 0 24px; margin: 0; border: 0; flex-wrap: wrap }
+h1 { font: 400 clamp(32px,3vw,39px)/1.13 var(--display); letter-spacing: -.045em; margin: 0; color: var(--text) }
+body:not([data-page=chat]) :is(#workspace,#view) h2 { color: var(--text); font-size: 18px; font-weight: 600; letter-spacing: -.03em; line-height: 1.35 }
+#back { display: inline-flex; align-items: center; color: var(--muted); font-size: 13px; font-weight: 500; margin-bottom: 14px; text-decoration: none }
+#back:hover { color: var(--accent) }
+body:not([data-page=chat]) :is(#workspace,#view) section, dialog {
+  color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: var(--lift); padding: clamp(18px,2vw,27px); margin: 0 0 20px;
+}
+body:not([data-page=chat]) :is(#view,#workspace) :is(section section,.project-layout>section) { padding: 0; box-shadow: none; margin: 0 }
+body:not([data-page=chat]) :is(#view,#workspace) section section { border: 0; background: transparent }
+body:not([data-page=chat]) :is(#workspace,#view) label { line-height: 1.45; font-size: 13px; color: var(--sub); letter-spacing: 0 }
+body:not([data-page=chat]) :is(#workspace,#view) :is(p, small), dialog :is(p, small) { color: var(--muted); line-height: 1.5 }
+body:not([data-page=chat]) :is(#workspace,#view) p { font-size: 14px }
+body:not([data-page=chat]) :is(#workspace,#view) small { font-size: 13px }
+body:not([data-page=chat]) :is(main,dialog) :is(input:not([type=checkbox],[type=radio]), select, textarea), dialog :is(input:not([type=checkbox]),select,textarea) {
+  max-width: 100%; min-height: 39px; padding: 9px 12px; font-size: 14px; font-weight: 400; border-radius: 10px; line-height: 1.4
+}
+body:not([data-page=chat]) :is(main,dialog) select { padding-right: 8px; text-overflow: ellipsis }
+body:not([data-page=chat]) :is(main,dialog) button, dialog button {
+  min-height: 36px; padding: 8px 13px; color: var(--sub); font-weight: 500; font-size: 13px; line-height: 1.4;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: none;
+}
+body:not([data-page=chat]) :is(main,dialog) button:enabled:hover, dialog button:enabled:hover { color: var(--text); background: var(--panel-2); border-color: var(--edge) }
+body:not([data-page=chat]) :is(main,dialog) :is(button,a).primary, dialog button.primary {
+  padding: 11px 19px; line-height: 1.45; font-weight: 550; font-size: 14px; border-radius: 12px;
+  background: var(--solid); border-color: transparent; color: var(--inverse);
+}
+body:not([data-page=chat]) :is(main,dialog) :is(button:enabled,a).primary:hover, dialog button.primary:enabled:hover {
+  color: var(--inverse); border-color: transparent; background: color-mix(in srgb,var(--solid),var(--inverse) 13%)
+}
+body:not([data-page=chat]) main button:disabled, dialog button:disabled { opacity: .46 }
+:is(main,dialog) a:not(.jump-latest) { color: var(--accent); text-underline-offset: 3px }
+body:not([data-page=chat]) :is(main,dialog) :is(.badge,.tag) { border-radius: 7px; padding: 4px 8px; font-size: 12px; font-weight: 500; border: 0 }
+:is(main,dialog) .badge { color: var(--sub); background: var(--panel-2) }
+:is(main,dialog) th { color: var(--muted); background: var(--panel-2) }
+:is(main,dialog) .badge:is(.s-completed,.s-done,.s-approved,.s-ready,.green) { color: var(--green); background: var(--green-soft) }
+:is(main,dialog) .badge:is(.s-review,.s-waiting,.s-paused) { color: var(--amber); background: var(--amber-soft) }
+:is(main,dialog) .badge:is(.s-failed,.red) { color: var(--red); background: var(--red-soft) }
+:is(main,dialog) .badge:is(.s-running,.s-planning,.s-working) { color: var(--accent); background: var(--wash) }
+:is(main,dialog) :is(.error,.project-error) { color: var(--red) }
+body:not([data-page=chat]) #workspace :is(#notice,.project-error):not(:empty) {
+  background: var(--wash); padding: 11px 14px; border: 0; border-radius: 12px; color: var(--accent); line-height: 1.5; font-size: 14px; overflow-wrap: anywhere
+}
+body:not([data-page=chat]) #workspace :is(#notice.error,.project-error):not(:empty) { background: var(--red-soft); color: var(--red) }
+body:not([data-page=chat]) #workspace>#notice:not(:empty) { margin-bottom: 16px }
+body:not([data-page=chat]) #workspace #notice:empty { display: none }
+body:not([data-page=chat]) #workspace :is(.project-form,.project-body,section.composer) {
+  display: flex; flex-direction: column; gap: 20px; padding: clamp(22px, 2.4vw, 32px); border-radius: 21px
+}
+body[data-page=project-mode] #workspace .project-main { border-radius: 21px; box-shadow: var(--lift); min-width: 0 }
+#workspace :is(.project-form,section.composer) .big-box { margin: 0; min-width: 0 }
+#workspace .big-box>span { display: block; font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -.03em; color: var(--text); margin: 0 0 15px }
+#workspace :is(.project-form,section.composer) .big-box :is(#goal,#prompt) {
+  margin: 0; padding: 15px 17px; min-height: 138px; height: 150px; width: 100%; color: var(--text); font-weight: 400;
+  font-size: 16px; line-height: 1.55; resize: vertical; border-radius: 14px; letter-spacing: -.008em; background: var(--bg)
+}
+#workspace .project-form .starters { display: flex; flex-wrap: wrap; gap: 7px; margin: -8px 0 3px; justify-content: flex-start }
+#workspace .project-form .starters button { color: var(--sub); font-size: 13px; font-weight: 400; padding: 7px 13px; border-radius: 20px; min-height: 33px }
+#workspace .project-fields { gap: 12px; align-items: flex-end; min-width: 0 }
+#workspace .project-fields :is(label,.job-lead) { display: block; flex: 1 1 150px; min-width: 0; margin: 0; font-size: 13px; font-weight: 500; color: var(--sub) }
+#workspace .project-fields :is(select,.job-model,#add-folder) { display: flex; margin: 6px 0 0; height: 41px; min-width: 0; border-radius: 11px; font-size: 14px }
+#workspace .job-config label { flex: 1.4 1 180px }
+#workspace .job-config .job-lead { flex: 1 1 155px; max-width: 100% }
+#workspace .job-config #add-folder { display: inline-flex; align-items: center; font-size: 13px; color: var(--sub) }
+#workspace .job-model { width: 100%; display: flex; gap: 8px; align-items: center; justify-content: flex-start; font-weight: 400; text-align: left; color: var(--text) }
+#workspace .job-model span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#workspace .job-model .logo { width: 19px; height: 19px }
+#workspace .job-model svg:last-child { color: var(--muted) }
+#workspace :is(.project-form,section.composer)>.row { display: flex; align-items: center; gap: 24px; padding: 2px 0; border: 0; margin: 0 }
+#workspace :is(.project-form,section.composer)>.row :is(small,#privacy) { flex: 1 1 195px; font-size: 13px; line-height: 1.55; color: var(--muted); margin: 0 }
+#workspace .more-box { border-top: 1px solid var(--line-soft); padding: 17px 0 0; margin: 0 }
+#workspace .more-box>summary, .advanced-pages>summary { display: flex; align-items: center; list-style: none; font-size: 14px; color: var(--sub); font-weight: 500; gap: 10px; cursor: pointer }
+:is(.more-box,.advanced-pages,.setup-ai)>summary::-webkit-details-marker { display: none }
+:is(.more-box,.advanced-pages)>summary::before { content: ""; width: 7px; height: 7px; border: 1.5px solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform var(--fast) var(--ease); margin-inline: 2px }
+:is(.more-box,.advanced-pages)[open]>summary::before { transform: rotate(45deg) }
+#workspace .more-box[open]>:not(summary) { margin-top: 18px }
+#workspace .more-box .check { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px }
+#workspace :is(.project-form,section.composer) .aside-link { color: var(--muted); margin: 0; font-size: 13px; padding: 0; text-align: left }
+#workspace .aside-link a { font-weight: 550; margin-inline-start: 3px; text-decoration: none }
+#workspace .aside-link a:hover { text-decoration: underline }
+#workspace .helper-line { flex-wrap: wrap; gap: 10px }
+#workspace .helper-line select { min-width: 105px; flex: 1 }
+#workspace :is(.project-fields,.quick-tools,.row,.helper-line)>* { max-width: 100%; overflow-wrap: anywhere }
+#workspace .project-layout { display: grid; grid-template-columns: minmax(205px,24%) minmax(0,1fr); gap: 22px; align-items: start }
+#workspace .project-layout.solo { grid-template-columns: minmax(0,1fr); max-width: none }
+#workspace .project-side-head, #workspace .project-head { background: transparent; padding: 16px }
+#workspace .project-side { min-width: 0; background: var(--rail); border: 1px solid var(--line-soft); border-radius: 16px }
+#workspace .project-side .project-item { width: 100%; display: grid; gap: 5px; padding: 12px 13px; background: transparent; border: 0; border-radius: 11px; text-align: left }
+#workspace .project-side .project-item.selected { color: var(--accent); background: var(--wash) }
+#workspace .project-items { padding: 0 10px 10px }
+#workspace .project-item>span { font-size: 14px; color: var(--text); font-weight: 500; overflow-wrap: anywhere }
+#workspace .project-side .project-item small { font-size: 12px; line-height: 1.4 }
+#workspace .project-head { display: flex; gap: 15px; padding: 24px 28px 18px; align-items: start; border-bottom: 1px solid var(--line-soft) }
+#workspace .project-head>div { min-width: 0; overflow-wrap: anywhere }
+#workspace .project-head h2, #workspace .project-head p { margin: 0 }
+#workspace .project-head p { margin-top: 5px }
+#workspace .plan-step { background: var(--bg); border: 1px solid var(--line); border-radius: 15px; padding: 16px; min-width: 0 }
+#workspace .plan-step :is(input,textarea) { background: var(--panel); margin-top: 10px; width: 100% }
+#workspace .plan-step .row { gap: 7px; flex-wrap: wrap }
+#workspace .plan-step .row b { flex: 1; color: var(--text) }
+#workspace .plan-step .row button { min-width: 35px; min-height: 33px; padding: 5px 10px }
+#workspace .plan-actions { gap: 8px; justify-content: flex-end }
+#workspace .project-body .quick-tools { margin: 0 }
+#workspace .project-next { border: 0; color: var(--sub); background: var(--wash); border-radius: 12px; padding: 13px 16px; font-size: 14px; line-height: 1.5; margin: 0 }
+#workspace :is(.project-filters,.plan-actions,.quick-tools) { flex-wrap: wrap }
+#workspace .project-filters button { padding-inline: 9px }
+#workspace .project-filters [aria-pressed=true] { background: var(--solid); color: var(--inverse) }
+#workspace :is(.project-layout,section.composer,.more-box) { min-width: 0; max-width: 100% }
+#workspace .plan-step .step-text { overflow-wrap: anywhere }
+
+
+@media (max-width:1100px) {
+  #workspace .project-layout:not(.solo) { grid-template-columns: minmax(0,1fr); gap: 18px }
+  #workspace .project-side .project-items { display: flex; gap: 8px; overflow: auto; max-height: none }
+  #workspace .project-side .project-item { flex: 0 0 min(240px,85%); padding: 10px 12px }
+  #workspace .project-side .project-side-head { padding: 12px }
+  #workspace .project-side .project-new { align-self: flex-start }
+}
+@media (max-width:640px) {
+  body:not([data-page=chat]) .wrap { padding: 26px 16px max(40px,env(safe-area-inset-bottom)) }
+  body:not([data-page=chat]) .headline { padding-bottom: 19px; gap: 9px }
+  body:not([data-page=chat]) :is(main,dialog) :is(input:not([type=checkbox],[type=radio]), select, textarea) { font-size: 16px; max-width: 100% }
+  body:not([data-page=chat]) :is(main,dialog) button { min-height: 39px }
+  body:not([data-page=chat]) #workspace :is(.project-form,.project-body,section.composer) { padding: 19px 16px; gap: 17px }
+  #workspace :is(.project-form,section.composer)>.row { gap: 13px; flex-wrap: wrap }
+  #workspace :is(.project-form,section.composer)>.row :is(small,#privacy) { flex-basis: 100% }
+  #workspace :is(.project-form,section.composer)>.row button.primary { width: 100%; justify-content: center }
+  #workspace .big-box>span { font-size: 18px }
+  #workspace :is(.project-form,section.composer) .big-box :is(#goal,#prompt) { padding: 13px; height: 136px; min-height: 128px }
+  #workspace .project-form .starters { gap: 5px }
+  #workspace .project-form .starters button { font-size: 12.5px; padding: 6px 10px; min-height: 33px }
+  #workspace .job-config { gap: 10px }
+  #workspace .job-config label { flex: 1 1 100px }
+  #workspace .job-config .job-lead { flex-basis: 100% }
+  #workspace .job-config :is(select,.job-model,#add-folder) { min-height: 42px }
+  #workspace .project-head { padding: 17px; flex-wrap: wrap }
+  #workspace .plan-step { padding: 13px }
+  #workspace :is(.plan-actions,.quick-tools,.project-fields,.helper-line,.checks,.terminal-controls,.permissions,.history-tools) { display: flex; flex-wrap: wrap; gap: 9px }
+  #workspace :is(.terminal-controls,.checks,.quick-tools,.helper-line,.row,.project-fields)>* { min-width: 0 }
+  #workspace .project-fields label:not(.job-config label), #workspace .checks label { flex-basis: 100% }
+  #workspace .plan-actions .primary { width: 100%; justify-content: center }
+  #workspace .project-body .project-next { font-size: 13px; padding: 12px 14px }
+}
+
+
+/* Settings and the first-run provider list. */
+#settings-page { gap: 16px }
+body[data-page=settings] #view #settings-page>section { margin-bottom: 0; border-radius: 20px; padding: 23px 27px; box-shadow: none }
+#settings-page h2 { margin: 0 0 5px }
+#settings-page>section>p, .setup-list p { margin-top: 3px }
+#settings-page .preferences>:is(label,div) { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0; padding: 15px 0; border-top: 1px solid var(--line-soft) }
+#settings-page .preferences>:is(label,div):last-child { padding-bottom: 0 }
+#settings-page .preferences>:is(label,div)>span { color: var(--text); font-size: 14px; font-weight: 500 }
+#settings-page .preferences>:is(label,div) small { display: block; margin: 2px 0 0; font-weight: 400 }
+#settings-page .preferences button { flex: none }
+#settings-page #quiet { appearance: none; width: 39px; height: 23px; padding: 3px; margin: 0; border-radius: 30px; background: var(--edge); border: 0 }
+#settings-page #quiet::before { display: block; content: ""; width: 17px; height: 17px; background: #fff; box-shadow: 0 1px 3px #0002; border-radius: 50%; transition: transform var(--flow) var(--ease) }
+#settings-page #quiet:checked { background: var(--accent) }
+#settings-page #quiet:checked::before { transform: translateX(16px) }
+#theme { min-width: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 13px; margin: 16px 0 20px; padding: 0; border: 0 }
+#theme .theme-card { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-items: center; padding: 0; cursor: pointer; margin: 0; font-weight: 500; color: var(--sub) }
+#theme .theme-card input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; margin: 0; padding: 0; z-index: 1 }
+.theme-preview { --paper: #fdfdfb; --ink: #d2d4ce; --side: #eeefeb; display: block; width: 100%; height: 87px; border-radius: 12px; overflow: hidden; position: relative;
+  background: var(--paper); border: 1px solid var(--edge); transition: box-shadow var(--fast), border-color var(--fast) }
+.theme-preview::before { content: ''; position: absolute; inset: 0 75% 0 0; background: var(--side) }
+.theme-preview::after { content: ''; position: absolute; left: 7%; top: 20%; width: 11%; height: 4px; background: var(--ink); border-radius: 5px; box-shadow: 0 10px var(--ink),0 20px var(--ink) }
+.theme-preview i { position: absolute; display: block; left: 35%; top: 23%; width: 46%; height: 4px; border-radius: 5px; background: var(--ink) }
+.theme-preview i:nth-child(2) { width: 32%; top: 35% }
+.theme-preview i:last-child { top: auto; bottom: 13%; height: 25%; width: 55%; border: 1px solid var(--ink); background: var(--paper); border-radius: 7px }
+.theme-preview i:last-child::after { display: block; content: ''; position: absolute; right: 5px; top: 50%; transform: translateY(-50%); background: var(--ink); width: 8px; height: 8px; border-radius: 50% }
+[data-swatch=dark] .theme-preview { --ink: #555854; --side: #171818; --paper: #262827 }
+[data-swatch=system] .theme-preview { background: linear-gradient(113deg,#fdfdfb 50%,#262827 50%) }
+[data-swatch=system] .theme-preview i:not(:last-child) { background: linear-gradient(110deg,#d2d4ce 46%,#6b6e69 46%) }
+[data-swatch=system] .theme-preview i:last-child { background: linear-gradient(113deg,#fdfdfb 21%,#303230 21%); border-color: #a4a7a2 }
+.theme-card:hover .theme-preview { border-color: var(--muted) }
+.theme-card:has(:checked) .theme-preview { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent),0 0 0 4px var(--wash) }
+.theme-card:has(:focus-visible) .theme-preview { outline: 2px solid var(--accent); outline-offset: 4px }
+.theme-card:has(:checked)>span:last-child { color: var(--accent); font-weight: 600 }
+.theme-card:has(:checked)>span:last-child::before { content: "✓"; font-weight: 600; margin-right: 5px }
+.setup-list { width: 100%; min-width: 0; gap: 0; margin-top: 15px; grid-template-columns: minmax(0,1fr) }
+.setup-list .setup-ai { background: transparent; border: 0; border-radius: 0; margin: 0; border-bottom: 1px solid var(--line-soft); min-width: 0 }
+.setup-list .setup-ai:first-child { border-top: 1px solid var(--line-soft) }
+.setup-list .setup-ai>summary { display: flex; gap: 13px; cursor: pointer; padding: 15px 3px; list-style: none; align-items: center; justify-content: flex-start; color: var(--text) }
+.setup-ai summary .logo { width: 24px; height: 24px }
+.setup-ai summary>span:first-of-type { flex: 1; min-width: 0; text-align: left }
+.setup-ai summary b { font-size: 15px; font-weight: 550 }
+.setup-ai summary small { display: block; font-size: 13px; line-height: 1.5; color: var(--muted); margin: 1px 0 0 }
+.setup-ai summary::after { content: ""; width: 6px; height: 6px; border: 1px solid var(--muted); border-width: 0 1.4px 1.4px 0; transform: rotate(45deg); transition: transform var(--fast); margin-right: 3px; flex: none }
+.setup-ai[open] summary::after { transform: rotate(225deg) }
+.setup-ai[open] summary { color: var(--accent) }
+.setup-ai .badge { background: var(--panel-2); color: var(--sub); font-size: 12px; border-radius: 8px; flex: none; padding: 4px 8px }
+.setup-ai .setup-command { background: var(--bg); max-width: 100% }
+.setup-ai .setup-command code { white-space: pre-wrap; overflow-wrap: anywhere; text-align: left }
+.setup-list .setup-foot { margin-top: 16px }
+.setup-foot span { font-size: 13px; color: var(--muted) }
+.setup-list .setup-tip { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5 }
+#settings-page .advanced-pages>summary { color: var(--text); font-size: 17px; font-weight: 600 }
+#settings-page .advanced-pages label { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin: 16px 0 0 }
+#settings-page .advanced-pages select { width: auto; min-width: 0 }
+#settings-page .page-links { gap: 6px; grid-template-columns: repeat(2,minmax(0,1fr)) }
+#settings-page .page-links a { padding: 14px; color: var(--text); border-color: var(--line-soft); text-decoration: none }
+#settings-page .page-links a:hover { background: var(--wash) }
+#settings-page .page-links small { margin-top: 3px; display: block }
+#settings-page .plain-list { color: var(--sub); margin-bottom: 0; line-height: 1.6; padding-left: 18px }
+@media (max-width:640px) {
+  body[data-page=settings] #view #settings-page>section { padding: 19px 16px }
+  #settings-page .page-links { grid-template-columns: minmax(0,1fr) }
+  .setup-list .setup-ai>summary { gap: 9px; padding-inline: 0 }
+  .setup-ai summary .logo { width: 20px; height: 20px }
+  .setup-ai summary small { font-size: 12px }
+  .setup-ai ol { padding-inline: 23px 0 }
+  .setup-ai .setup-command { flex-wrap: wrap }
+  #theme { gap: 11px }
+  .theme-preview { height: 61px; border-radius: 8px }
+  .theme-preview i:last-child { border-radius: 5px }
+  .theme-preview i:last-child::after { width: 5px; height: 5px; right: 3px }
+  #settings-page .preferences>:is(label,div) { gap: 10px }
+}
+
+
+/* Native modal dialogs keep focus within the task, including search. */
+dialog { margin: auto; max-height: calc(100dvh - 40px); max-width: calc(100vw - 24px); overflow: auto; overscroll-behavior: contain; box-shadow: var(--shadow), 0 24px 90px #1117131f }
+dialog[open] { animation: appear 180ms var(--ease) }
+dialog::backdrop { background: #15201e50; backdrop-filter: blur(5px); animation: fade 180ms var(--ease) }
+[data-palette=dark] dialog::backdrop { background: #03080688 }
+body:has(dialog[open]) { overflow: hidden }
+#details { overflow-wrap: anywhere }
+#details>.row:first-child { margin: 0 0 16px; align-items: center; gap: 10px }
+#details #title { font-size: 19px; line-height: 1.4; letter-spacing: -.03em; margin: 0; font-weight: 600 }
+#details #close, dialog.palette .palette-close { display: grid; place-items: center; min-height: 32px; width: 32px; height: 32px; margin-left: auto; padding: 0; flex: none; border: 0; color: var(--muted); background: transparent; font-size: 22px; border-radius: 50% }
+#details #close:hover, dialog.palette .palette-close:hover { background: var(--panel-2); color: var(--text) }
+#details .shortcuts { display: grid; grid-template-columns: max-content 1fr; align-items: baseline; gap: 14px 18px; color: var(--sub); font-size: 14px }
+#details .shortcuts :is(dt,dd) { margin: 0; text-align: left }
+#details .shortcuts kbd { margin: 0 }
+#details .shortcuts kbd, dialog.palette kbd { color: var(--sub); line-height: 1.2; font-size: 12px; font-family: inherit; font-weight: 500; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px }
+dialog.palette { width: min(624px,94vw); margin: min(15dvh,145px) auto auto; padding: 0; border-radius: 21px; overflow: hidden; max-height: 80dvh }
+dialog.palette[open] { display: flex; flex-direction: column }
+.palette-field { display: flex; flex: none; align-items: center; gap: 10px; padding: 10px 14px 10px 20px; border-bottom: 1px solid var(--line-soft) }
+.palette-symbol { display: inline-grid; place-items: center; color: var(--muted) }
+.palette-field svg { width: 21px; height: 21px }
+dialog.palette .palette-field input.palette-input { margin: 0; padding: 8px 2px; min-width: 0; font-size: 17px; color: var(--text); background: transparent; border: 0; border-radius: 0; outline: none; box-shadow: none }
+.palette-list { flex: 1 1 auto; padding: 5px 10px 10px; max-height: min(56dvh, 506px); scroll-padding: 5px; scrollbar-width: thin }
+.palette-group+.palette-group { margin-top: 5px }
+.palette-heading { padding: 10px 12px 6px; font-size: 12px; font-weight: 550; color: var(--muted) }
+.palette-option { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 11px; padding: 11px 12px; border-radius: 10px; color: var(--text); font-size: 14px; line-height: 1.4 }
+.palette-option[aria-selected=true] { background: var(--wash); color: var(--accent) }
+.palette-option[aria-selected=true] .palette-symbol { color: currentColor }
+.palette-name { font-weight: 480 }
+.palette-detail { max-width: min(35vw, 230px); font-size: 12px; color: var(--muted) }
+dialog.palette .palette-empty { padding: 46px 16px; text-align: center; font-size: 14px; margin: 0 }
+.palette-footer { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--line-soft) }
+.palette-footer :is(.palette-hint,.palette-status) { display: flex; gap: 6px; align-items: center; margin: 0; padding: 0; font-size: 12px; color: var(--muted) }
+.palette-hint kbd:not(:first-child) { margin-left: 6px }
+@media (max-width: 620px) {
+  dialog.palette { margin-top: max(12px, env(safe-area-inset-top)); max-height: calc(100dvh - 32px); border-radius: 17px }
+  .palette-field { padding: 8px 10px 8px 15px; gap: 8px }
+  dialog.palette .palette-field input.palette-input { font-size: 16px }
+  .palette-list { max-height: 69dvh }
+  .palette-option { grid-template-columns: auto minmax(0,1fr); row-gap: 1px; min-height: 44px }
+  .palette-symbol { grid-column: 1; grid-row: 1/-1 }
+  .palette-detail { max-width: 100%; grid-column: 2 }
+  .palette-footer .palette-hint { display: none }
+}
+
+
+/* A failed refresh must leave the current draft and reading position in place. */
+#connection, .opening { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 14px; line-height: 1.5; color: var(--muted); margin: 0; text-wrap: balance }
+#connection { padding: 12px 16px; text-align: center; margin: 0 auto 16px; flex-wrap: wrap; background: var(--amber-soft); color: var(--amber); border-radius: 13px }
+#connection.initial { flex-direction: column; min-height: min(460px,58dvh); background: transparent; color: var(--sub); gap: 15px }
+#connection button { border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 7px 12px; color: var(--text); font-size: 13px; font-weight: 550 }
+#connection button:enabled:hover { color: var(--accent); border-color: var(--edge) }
+#connection.initial+#workspace { display: none }
+body[data-page=chat] .wrap:has(#connection:not([hidden])) { height: calc(100dvh - var(--top-offset)); display: flex; flex-direction: column }
+body[data-page=chat] #connection.initial { height: 100%; padding-bottom: 8vh }
+body[data-page=chat] #connection { margin: 0; border-radius: 0; padding: 8px 14px; font-size: 13px }
+body[data-page=chat] #connection:not([hidden]) + #workspace { height: auto; flex: 1 }
+.opening::before { display: block; content: ''; width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid var(--edge); border-top-color: var(--accent); animation: sending .85s linear infinite }
+.agent-ask .changes-actions button { justify-content: center }
+main h2:has(+ .usage-table) { margin-bottom: 14px }
+/* Option boxes inside a form: one quiet surface in both themes. */
+#workspace :is(#repo-options,#edit-options,.team-controls) { background: var(--panel-2); border: 1px solid var(--line-soft); border-radius: 12px }
+#workspace #repo-options:has(:checked) { background: var(--wash); border-color: transparent }
+#view td button { display: block; text-overflow: ellipsis }
+#view td button svg { vertical-align: -3px; margin-right: 9px; color: var(--muted) }
+#workspace .plan-team { overflow: visible; margin-block: 16px 12px }

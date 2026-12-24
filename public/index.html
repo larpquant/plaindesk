@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Plaindesk</title>
+  <link rel="icon" href="icons.svg">
+  <script src="appearance.js"></script>
+  <link rel="stylesheet" href="interface.css">
+  <link rel="stylesheet" href="chat.css">
+  <link rel="stylesheet" href="pages.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <aside>
+    <div class="brand-row">
+      <a class="brand" href="#chat" aria-label="Plaindesk home"><img width="28" height="28" src="icons.svg" alt=""><span>Plaindesk</span></a>
+      <button type="button" id="sidebar-toggle" aria-controls="navigation"></button>
+    </div>
+    <nav id="navigation" aria-label="Main">
+      <a href="#chat" data-route="Chat" class="new-chat" title="New chat (⌘ ⇧ O)" aria-label="New chat" aria-keyshortcuts="Meta+Shift+O Control+Shift+O"></a>
+      <button id="search" aria-label="Search everything" aria-keyshortcuts="Meta+K Control+K" title="Search (⌘ K)"></button>
+      <a href="#project-mode" data-route="Project mode" aria-label="Projects" title="Projects"></a>
+      <button type="button" id="history-toggle" aria-controls="recents" aria-expanded="false" aria-label="Chat history" title="Chat history"></button>
+      <div id="recents"></div>
+      <div class="side-foot">
+        <a href="#settings" data-route="Settings" aria-label="Settings" title="Settings"></a>
+        <button id="side-keys" title="Keyboard shortcuts (⌘ /)" aria-label="Keyboard shortcuts"></button>
+      </div>
+    </nav>
+  </aside>
+  <main>
+    <div class="wrap">
+      <a id="back" hidden></a>
+      <div class="headline">
+        <h1></h1>
+        <span role="status" id="status">Connecting…</span>
+        <div class="tools"><button id="refresh" aria-label="Refresh" title="Refresh"></button></div>
+      </div>
+      <div id="filters"></div>
+      <div id="view"></div>
+      <div id="workspace" hidden></div>
+    </div>
+  </main>
+  <dialog aria-labelledby="title"><div id="details"></div></dialog>
+</body>
+</html>

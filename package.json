@@ -1,0 +1,19 @@
+{
+  "name": "plaindesk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "One plain window for all your AIs, made for people who don't code.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/larpquant/plaindesk.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node start.js",
+    "test": "node --test"
+  }
+}

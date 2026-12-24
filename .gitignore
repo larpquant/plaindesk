@@ -1,0 +1,27 @@
+.DS_Store
+node_modules/
+*.log
+
+macos/build/
+
+# Private files: keys, passwords, local data. Never commit these.
+.env
+.env*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+credentials*.json
+secrets*.json
+.npmrc
+.claude/settings.local.json
+
+# Plaindesk data, if a test copy is pointed inside this folder (PLAINDESK_DATA)
+.plaindesk/
+workspace.json
+projects.json
+backups/
+*.bak
+*.tmp

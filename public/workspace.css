@@ -1,0 +1,181 @@
+#workspace{max-width:920px}
+#workspace section{margin-bottom:20px;padding:24px}
+#workspace .project{margin-bottom:16px;flex-wrap:wrap}
+#workspace .project label{margin:0;min-width:0}
+#workspace select{max-width:100%}
+#workspace a,summary,#reload{color:var(--blue);cursor:pointer;font-size:13px}
+#workspace label{justify-content:flex-start}
+#workspace .check{margin:14px 0;font-weight:450}
+#workspace input{width:auto;accent-color:var(--blue)}
+#workspace textarea{font-size:14px;line-height:1.6;padding:14px;height:126px}
+#workspace #brief{height:36vh;margin:8px 0 18px}
+#workspace .primary{flex-shrink:0}
+#workspace .row{flex-wrap:wrap}
+#workspace .row p{flex:1;min-width:180px;max-width:540px}
+#workspace details{margin-bottom:14px}
+#workspace pre,#task pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.55 var(--sans,system-ui);background:#f5f7fa;padding:14px;border-radius:9px}
+#task{overflow-wrap:anywhere}
+#task .row{margin-top:20px}
+#remove,.error{color:#b12e29}
+#notice:not(:empty){padding:12px 0 18px}
+.job{width:100%;text-align:left;justify-content:space-between;padding:18px 0;border-top:1px solid var(--line)}
+.job span:first-child{min-width:0}
+.job b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.job small{margin-top:6px}
+.job .badge{text-transform:capitalize}
+@media(max-width:680px){nav{min-width:max-content}#workspace section{padding:16px}}
+#workspace .team-controls{margin:16px 0;padding:14px;border:1px solid var(--line);border-radius:9px}
+#workspace .team-controls strong small{font-weight:400;margin-left:6px}
+#workspace .worker{display:flex;gap:10px;align-items:center;margin-top:8px}
+#workspace .worker select{flex:1;min-width:0}
+#workspace #model{display:block;margin-top:8px}
+#task details{margin:12px 0}
+#task textarea{display:block;width:100%;min-height:140px;margin:12px 0}
+@media(max-width:680px){#workspace .worker{flex-wrap:wrap}#workspace .worker select{min-width:150px}}
+#workspace [hidden]{display:none}
+#workspace .team-controls strong,#task strong{font-size:14px;letter-spacing:normal}
+#workspace .team-controls strong small{display:inline}
+#workspace .attach{font-weight:400;font-size:13px;color:var(--muted);margin:10px 0}
+#workspace .attach input{font-size:12px;border:0;padding:0;max-width:100%}
+#add-worker{color:var(--blue);font-weight:550}
+#task a{color:var(--blue);display:inline-block;margin:10px 0}
+#task summary{line-height:1.5}
+dialog:has(#task){width:min(690px,95vw)}
+#localteam{background:#edf1ff;border-radius:8px;color:var(--blue);padding:9px 13px;font-weight:550}
+#workspace .lead label{margin:12px 0}
+#workspace .team-controls{margin-top:4px}
+#workspace .setup{margin:8px 0 0;border-top:1px solid var(--line);padding-top:14px}
+#details #browse{margin-bottom:14px}
+#live{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
+.console{background:#17212c;color:#edf4fc;border-radius:10px;padding:16px;min-width:0}
+.console strong{overflow-wrap:anywhere}
+.console .lane{margin-top:12px}
+.console pre,.task-console pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:250px;overflow:auto;background:#0e1720;color:#d5e9df;padding:12px;border-radius:6px;font:12px/1.5 monospace}
+#edit-options label{display:block;margin:10px 0}
+#edit-options input,#edit-options select{display:block;width:100%}
+#workspace .console pre,#task .task-console pre{font:12px/1.55 ui-monospace,monospace;background:#0e1720;color:#d5e9df}
+#workspace .console>strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#workspace .console{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px}
+#workspace .console>strong{grid-column:1/-1}
+#workspace .lane{min-width:0}
+#workspace #edit-options input{width:100%;box-sizing:border-box}
+#workspace [hidden]{display:none}
+.review { border: 2px solid #7b8cff; border-radius: 12px; padding: 1rem; margin: 1rem 0; }
+.review .file-links{display:flex;flex-wrap:wrap;gap:8px}
+.review .file-links button{color:var(--blue);background:#eef3ff;border-radius:8px;padding:8px;white-space:normal;overflow-wrap:anywhere}
+#task pre.diff{white-space:pre;overflow:auto;max-height:32rem;font:13px/1.65 ui-monospace,monospace;padding:8px 0;background:#101923;color:#cbd5e1;tab-size:4}
+.diff>span{display:block;min-width:100%;width:max-content;padding-right:1em}
+.diff i{display:inline-block;width:4ch;text-align:right;opacity:.7;font-style:normal;margin-right:1ch}
+.diff-added{background:#164d32;color:#dbffe9}
+.diff-removed{background:#622b32;color:#ffe2e4}
+.review .row{flex-wrap:wrap;gap:10px}
+#reviews .job{gap:12px;flex-wrap:wrap}
+#reviews b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+#workspace #edit-options label{display:grid;gap:6px}
+dialog:has(.review){width:min(920px,95vw)}
+#task .review{overflow:visible}
+
+/* Task composer and project tools */
+#workspace:has(.studio){max-width:1200px}
+.studio{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(310px,1fr);gap:20px}
+.studio>*{min-width:0}
+#workspace .composer{display:flex;flex-direction:column}
+#workspace #prompt{flex:1;min-height:165px;margin:14px 0 6px;background:#fbfcff;font-size:15px}
+#workspace #prompt:focus{background:white}
+#workspace .extras button,#pick,#reuse,#run-command{color:var(--blue);font-weight:550;font-size:13px}
+#workspace .permissions,.checks{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px}
+#workspace .permissions{border-top:1px solid var(--line);margin-top:14px}
+#workspace .permissions label{font-size:13px;gap:6px}
+#workspace .permissions input{margin:0}
+#workspace #edit-options{background:#f5f7fc;border-radius:12px;padding:10px 14px;margin-bottom:16px}
+#workspace #edit-options label{min-width:0;font-size:13px}
+#workspace #edit-options label:last-child{flex:1}
+#workspace #edit-options small{line-height:1.5}
+#workspace .rail section{padding:20px}
+#workspace .rail .lead{margin-top:8px}
+#workspace .rail .lead label{margin:6px 0}
+#workspace .team-controls{margin:10px 0 0;background:#fafbfe}
+#workspace .team-controls strong small{display:block;margin:4px 0}
+#model{line-height:1.55;overflow-wrap:anywhere}
+#workspace .terminal-controls{margin-top:14px}
+.terminal-controls select{flex:1}
+#workspace #history-filter{flex:1}
+#workspace .console>strong{color:#d7e6ff}
+#workspace #reviews{border:1px solid #ced8fc;background:#f6f8ff}
+#workspace #reviews .job{margin-top:12px;padding:12px 0 0}
+#reviews .badge{background:#e1e8ff;color:#2349bf}
+#reviews .badge:before{background:currentColor}
+#picker input[type=search]{width:100%}
+#matches{max-height:40vh;overflow:auto;margin:14px 0;border-block:1px solid var(--line)}
+#matches label{margin:0;padding:10px 6px;justify-content:flex-start;flex-wrap:nowrap;overflow-wrap:anywhere;cursor:pointer;font:13px ui-monospace,monospace}
+#matches label:hover,#matches label:has(:checked){background:#edf2ff}
+#matches label:has(:disabled){opacity:.5}
+#matches input{width:16px;height:16px;flex:none;accent-color:var(--blue)}
+#picker .row{margin-top:12px}
+#undo{color:#a92b26;background:#fff2ef;border-radius:8px;padding:10px 14px}
+#task>.row{flex-wrap:wrap}
+@media(max-width:1080px){
+  .studio{display:block}
+  #workspace .rail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+}
+@media(max-width:840px){#workspace .rail{display:block}}
+#reviews .job span:first-child{flex:1;overflow-wrap:anywhere}
+
+#workspace #repo-options{border:1px solid var(--line);border-radius:10px;padding:6px 12px 12px;margin-bottom:14px}
+#workspace #repo-options:has(:checked){background:#f5f7ff;border-color:#c6d1ff}
+#workspace #repo-options label{margin:0;gap:7px;font-weight:550}
+#workspace #repo-options input{margin:0}
+#repo-preview-button{color:var(--blue);font-size:13px;font-weight:550}
+#repo-options small{line-height:1.5}
+dialog:has(#repo-preview){width:min(760px,95vw)}
+.repo-report{margin:16px 0;overflow-wrap:anywhere}
+.repo-report .row{flex-wrap:wrap}
+.repo-report details{border-top:1px solid var(--line);padding-top:12px;margin:10px 0}
+.repo-report summary{font:13px/1.5 ui-monospace,monospace}
+.repo-report summary small{margin-left:16px;font:12px system-ui}
+#task .repo-report pre,#repo-preview pre{font:13px/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#111c2c;color:#e0edff;padding:14px;border-radius:9px;max-height:300px;overflow:auto}
+
+/* Keep everyday actions visible, and advanced tools within reach. */
+#workspace .project select{max-width:min(65vw,540px);text-overflow:ellipsis}
+#workspace .composer h2{font-size:21px;letter-spacing:-.65px}
+#workspace .composer .badge{background:#edf2ff;color:#3451b9}
+.composer .badge:before{background:currentColor}
+#workspace #prompt{flex:none;height:155px;border-radius:12px;margin-bottom:10px}
+#workspace .extras{margin-bottom:16px}
+#workspace #repo-options{padding:10px 14px 14px;margin-bottom:0;background:#fafbfe}
+#workspace #repo-options small{margin:0 0 0 24px}
+#workspace .check{cursor:pointer;font-weight:500;font-size:14px}
+#workspace .check input{width:17px;height:17px;flex:none;cursor:pointer}
+#workspace .permissions{border:0;margin:4px 0;gap:0 22px}
+#workspace .send{border-top:1px solid var(--line);padding-top:16px}
+#workspace #privacy{margin:0;line-height:1.5}
+#submit{padding:12px 20px}
+#workspace .rail .lead label,#workspace .rail .lead select{width:100%}
+#workspace .rail .lead label{font-weight:500;color:var(--muted);font-size:13px;gap:6px}
+#workspace .lead select{color:var(--text);font-size:14px;padding:10px}
+#workspace .rail details{margin:16px 0 0;border-top:1px solid var(--line);padding-top:16px}
+#workspace .rail summary{font-size:14px;font-weight:550;color:#354365;line-height:1.55}
+#workspace .rail summary::marker{color:var(--blue)}
+#workspace .rail summary:hover{color:var(--blue)}
+#workspace .terminal details{margin:0;padding:0;border:0}
+#workspace #history-filter{max-width:245px;min-width:0;font-weight:400}
+#results>.row{margin-bottom:14px}
+#notice:not(:empty){display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#notice button{color:var(--blue);font-weight:550}
+#workspace .job:hover b{color:var(--blue)}
+.job .badge{flex:none}
+#workspace #edit-options input{width:100%}
+@media(max-width:1080px){
+  #workspace .rail{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+}
+@media(max-width:590px){
+  #workspace .project label,#workspace .project select{width:100%;max-width:100%}
+  #workspace .composer h2{font-size:18px}
+  #workspace .send .primary{width:100%;justify-content:center}
+  #workspace .permissions .check{margin:10px 0}
+  #workspace #repo-options small{margin:6px 0 0}
+  #results>.row{display:grid}
+  #workspace #history-filter{max-width:100%;width:100%}
+  .job{flex-wrap:wrap}
+  .job span:first-child{max-width:100%}
+}
