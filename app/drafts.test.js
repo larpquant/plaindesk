@@ -27,3 +27,11 @@ test('junk, blocked or full storage never breaks the page', () => {
   d.set('new', 'still here'); assert.equal(d.get('new'), 'still here'); d.delete('new');
   assert.equal(savedDrafts('chat', undefined).get('new'), '');
 });
+
+test('drafts of a renamed file or folder go along, others stay', () => {
+  const box = new Map(), storage = { getItem: k => box.get(k) ?? null, setItem: (k, v) => box.set(k, v), removeItem: k => box.delete(k) };
+  const d = savedDrafts('f', storage);
+  d.set('p\na/x.md', '1'); d.set('p\nab.md', '2'); d.rename('p\na', 'p\nb');
+  const again = savedDrafts('f', storage);
+  assert.deepEqual([again.get('p\nb/x.md'), again.get('p\na/x.md'), again.get('p\nab.md')], ['1', '', '2']);
+});

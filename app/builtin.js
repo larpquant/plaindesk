@@ -38,6 +38,7 @@ const alike = n => n.normalize('NFC').replace(/\s/g, ' ');
 const plain = message => Object.assign(Error(message), { plain: true });
 // A path inside the folder, without links, hidden parts or secret-looking names.
 export function place(project, path, { folder = false } = {}) {
+  if (folder) path ??= '';
   if (typeof path !== 'string') throw plain('Give a path.');
   const clean = path.trim().replace(/^\.\//, '').replace(/\/+$/, '');
   if (folder && (!clean || clean === '.')) return { rel: '', full: project };

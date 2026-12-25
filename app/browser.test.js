@@ -901,6 +901,12 @@ test('other agents are in the model menu: installed ones can be picked, the rest
   await pick('OpenCode free online'); assert.match(await page.locator('.model-button').innerText(), /OpenCode free online/);
   await pick('Hermes'); assert.match(await page.locator('.model-button').innerText(), /Hermes/);
   await pick('OpenCode on this Mac');
+  // Installed, but without a model to think with: it says so and cannot be picked.
+  state.providers.openclaw = true; state.cloud.openclaw = []; await page.reload(); await page.waitForSelector('.model-button'); await page.click('.model-button');
+  if (await page.locator('[data-tab=others]').getAttribute('aria-pressed') === 'false') await page.click('[data-tab=others]');
+  const idle = page.locator('.model-menu button.menu-row', { hasText: 'OpenClaw' });
+  assert.match(await idle.innerText(), /Needs a model/); assert.equal(await idle.isDisabled(), true); await page.keyboard.press('Escape');
+  await pick('OpenCode on this Mac');
   assert.equal(await page.locator('.effort-button').count(), 0);
   await page.fill('#chat-draft', 'hello'); await page.keyboard.press('Enter'); await page.waitForSelector('.msg.assistant');
   assert.equal(sent.at(-1).agent, 'opencode'); assert.equal(sent.at(-1).cloudModel, 'this-mac'); assert.equal(sent.at(-1).mode, undefined);
@@ -973,6 +979,18 @@ test('Folder opens the files of a chat, saves a change and never overwrites a ne
   await page.click('text=Show the new file'); await page.waitForFunction(() => document.querySelector('.files-body textarea').value === 'theirs');
   await page.click('.files-crumbs button'); await page.click('#files-new'); await page.fill('.files-question input', 'list.csv'); await page.keyboard.press('Enter'); await page.waitForSelector('.files-body textarea');
   await page.click('#files-undo'); await page.waitForSelector('.files-list'); assert.deepEqual(readdirSync(dir), ['notes.md']);
+  // A file from Windows opens unchanged and keeps its line ends; unsaved text is still there after closing the window.
+  writeFileSync(join(dir, 'win.txt'), 'one\r\ntwo\r\n');
+  await page.click('#files-close'); await page.click('#chat-files'); await page.click('.files-list button:has-text("win.txt")'); await page.waitForSelector('.files-foot');
+  assert.equal(await page.textContent('.files-foot small'), 'Saved');
+  await page.fill('.files-body textarea', 'one\nmore\n'); await page.reload();
+  await page.waitForSelector('.recent'); if (!await page.locator('#chat-files').count()) await page.click('.recent');
+  await page.click('#chat-files'); await page.waitForSelector('.files-list');
+  assert.match(await page.textContent('.files-list li:has-text("win.txt")'), /Not saved/);
+  await page.click('.files-list button:has-text("win.txt")'); await page.waitForSelector('.files-foot');
+  assert.equal(await page.inputValue('.files-body textarea'), 'one\nmore\n');
+  await page.click('.files-foot .primary'); await page.waitForFunction(() => document.querySelector('.files-foot small').textContent === 'Saved');
+  assert.equal(readFileSync(join(dir, 'win.txt'), 'utf8'), 'one\r\nmore\r\n');
   await go('settings'); await page.waitForFunction(() => !document.querySelector('#files-pane'));
 });
 

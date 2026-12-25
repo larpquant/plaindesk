@@ -85,7 +85,7 @@ export function providerService(vault = keychain('compatible'), send = fetch, no
         if (action.op === 'remove') { await vault.remove(); remember(null); return {}; }
         const { key, kind, model, consent, base } = action;
         if (consent !== true || typeof key !== 'string' || !/^[!-~]{1,1500}$/.test(key) ||
-            !['openai','anthropic'].includes(kind) || typeof model !== 'string' || !/^[\w.][\w.:/-]{0,179}$/.test(model) ||
+            !['openai','anthropic'].includes(kind) || !modelOk(model) ||
             typeof base !== 'string' || base.includes(key) || model.includes(key)) throw Error();
         const config = { id:crypto.randomUUID(), key, kind, model, base:endpoint(base) };
         await vault.set(config);

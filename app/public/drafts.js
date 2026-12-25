@@ -16,6 +16,11 @@ export function savedDrafts(name, storage = browser()) {
       for (const k of old.slice(0, Math.max(0, old.length - KEEP))) delete all[k]
       keep()
     },
+    // A file or folder got another name: its texts go along.
+    rename(from, to) {
+      for (const k of Object.keys(all)) if (k === from || k.startsWith(from + '/')) { const text = all[k]; delete all[k]; all[to + k.slice(from.length)] = text }
+      keep()
+    },
     delete(key) { delete all[key]; keep() }
   }
 }

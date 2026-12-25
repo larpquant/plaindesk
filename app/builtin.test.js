@@ -25,6 +25,7 @@ test('built-in tools stay inside the folder and away from secrets', async t => {
   await assert.rejects(useTool(dir, 'read_file', { path: 'config.js' }), /key or password/);
   assert.equal(await useTool(dir, 'read_file', { path: 'tokenizer.js' }), 'ok');
   const list = await useTool(dir, 'list_files', {});
+  assert.equal(await useTool(dir, 'list_files', { folder: null }), list);
   assert.deepEqual(list.split('\n').sort(), ['config.js', 'sub/', 'tokenizer.js']);
   assert.doesNotMatch(await useTool(dir, 'search_files', { text: 'apiKey' }), /abcdefgh/);
   assert.equal(readFileSync(join(out, 'far.txt'), 'utf8'), 'outside');

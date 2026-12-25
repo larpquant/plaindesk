@@ -81,3 +81,10 @@ test('paid pictures require consent and validate every PNG before preview or edi
   assert.equal(calls[1].url,save.base+'/images/edits');
   assert.equal(calls[1].options.body.get('image').size,bytes.length);
 });
+
+test('a model name may start with @, as Cloudflare names them', async () => {
+  let kept;
+  const service = providerService({ set: async v => { kept = v; }, get: async () => kept, remove: async () => {} }, async () => { throw Error(); });
+  await service({ op: 'save', key: 'made-up', kind: 'openai', model: '@cf/meta/llama-3', base: 'https://example.com/v1', consent: true });
+  assert.equal(kept.model, '@cf/meta/llama-3');
+});

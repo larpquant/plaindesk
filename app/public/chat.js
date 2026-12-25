@@ -118,8 +118,10 @@ export function chat(root, state, helpers) {
   const version = selection
   const isHere = () => version === selection && document.body.dataset.page === 'chat'
   const sides = current ? (current.pair ? chats.filter(c => c.pair === current.pair).sort((a, b) => a.created - b.created) : [current]) : null
-  const choices = [...models.map(m => 'local:' + m), ...Object.keys(online).filter(id => providers[id])]
   const modelList = who => (cloud[who] || []).filter(m => !m.off)
+  // Hermes and OpenClaw are installed, but have no model to think with until Ollama runs or you set them up.
+  const idle = id => isOther(id) && Boolean(cloud[id]) && !modelList(id).length
+  const choices = [...models.map(m => 'local:' + m), ...Object.keys(online).filter(id => providers[id] && !idle(id))]
   const head = sides ? sides.length > 1 : Boolean(choices.length && sideBySide)
   const levelsOf = (p, first = p === picks[0]) => { const m = modelList(p.who).find(m => m.id === p.model); return [...(m?.efforts || []), ...(m?.ultracode && first && !head ? ['ultracode'] : [])] }
   // Make each pick valid: a known assistant, and a model and effort it offers.
@@ -232,6 +234,7 @@ export function chat(root, state, helpers) {
         : '<a class="menu-row absent" href="#settings"><span><b>Add a service with your own key</b><small>OpenAI, Anthropic, OpenRouter, DeepSeek, LM Studio and more</small></span></a>'
       const otherRows = () => serviceRows() + [...otherAgents].sort((a, b) => Boolean(providers[b.id]) - Boolean(providers[a.id])).map(a => !providers[a.id]
         ? `<a class="menu-row absent" href="${esc(a.site)}" target="_blank" rel="noopener noreferrer"><span><b>${esc(a.name)}</b><small>Not installed. Open its website</small></span></a>`
+        : idle(a.id) ? row('data-who', a.id, a.name, 'Needs a model. Open Ollama, or set it up in Terminal first.', false, true)
         : modelList(a.id).length ? modelList(a.id).map(m => `<div data-other="${a.id}">${row('data-model', m.id, m.name, m.note || '', p.who === a.id && m.id === p.model)}</div>`).join('')
           : row('data-who', a.id, a.name, a.note || 'Uses the model you set up in it', p.who === a.id)).join('')
       popup = `<div class="model-menu model-list" role="dialog" aria-label="Choose a model" data-index="${i}">

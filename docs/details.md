@@ -16,7 +16,7 @@ Pick the model and the thinking effort in the message box. Effort is a slider wi
 
 Answers show code in colour, tables, formulas written in LaTeX (`$x^2$`, `$$ … $$`) and Mermaid diagrams: flowcharts, sequence diagrams, pie charts, and bar or line charts. What Plaindesk cannot draw stays visible as text.
 
-Point at one of your messages and press **Edit** to send it again in other words. The last message is replaced; an earlier one, or one that changed files, goes into a new chat, so nothing is lost. **Branch** under an answer starts a new chat with everything up to there. A dot in the chat list marks a new reply; **Mark as unread** is in the ⋯ menu. When Claude Code or Codex keeps a to-do list, it shows above the message box. Text size and the font of replies are in Settings → Appearance.
+Point at one of your messages and press **Edit** to send it again in other words. The last message is replaced; an earlier one, or one that changed files, goes into a new chat, so nothing is lost. **Branch** under an answer starts a new chat with everything up to there. A dot in the chat list marks a new reply; **Mark as unread** is in the ⋯ menu. When Codex or Claude Code keeps a to-do list, it shows above the message box (recent versions of Claude Code no longer make one here). Text size and the font of replies are in Settings → Appearance.
 
 **Folder** at the top opens the files of the chat's folder next to it: browse, open, change and save text files, make files and folders, rename and undo (until Plaindesk restarts). The same limits as for an AI apply: nothing hidden, no secret-looking files, up to 128 KB. A file that changed since you opened it is never replaced without asking, and nothing can be changed while an AI works in that folder.
 

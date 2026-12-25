@@ -2,12 +2,18 @@
 // sits outside the part of the page that Chat redraws, so what you type stays.
 import { format } from './format.js'
 import { highlight } from './highlight.js'
+import { savedDrafts } from './drafts.js'
 let open = null, timer
-// Text you changed and have not saved yet, by folder and path. It stays while the window is open.
-const drafts = new Map()
+// Text you changed and have not saved yet, by folder and path. It is still there after you close the window.
+const kept = savedDrafts('plaindesk:files')
+const drafts = {
+  get(k) { try { return JSON.parse(kept.get(k)) } catch { return undefined } },
+  set: (k, draft) => kept.set(k, JSON.stringify(draft)), delete: k => kept.delete(k), rename: kept.rename
+}
+// A text box only knows one kind of line end. Files from Windows keep theirs.
+const plain = text => text.replace(/\r\n?/g, '\n')
 const key = (path = open.path) => open.project + '\n' + path
 export const browsing = () => Boolean(open)
-const guard = e => { if (drafts.size) e.preventDefault() }
 
 export function closeFiles() {
   if (!open) return
@@ -58,11 +64,11 @@ async function folder(path = '') {
     row.type = 'button'
     row.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="${e.folder ? 'M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' : 'M6 3h8l4 4v14H6zM14 3v4h4'}"/></svg><span></span><small></small>`
     row.children[1].textContent = e.name
-    row.children[2].textContent = e.folder ? '' : drafts.has(key(full)) ? 'Not saved' : size(e.size)
+    row.children[2].textContent = e.folder ? '' : drafts.get(key(full)) ? 'Not saved' : size(e.size)
     row.onclick = () => e.folder ? folder(full) : file(full)
     const name = document.createElement('button')
     name.type = 'button'; name.className = 'files-rename'; name.textContent = 'Rename'; name.setAttribute('aria-label', 'Rename ' + e.name)
-    name.onclick = () => question('New name', full, async to => { const out2 = await ask({ op: 'move', from: full, to }); if (out2 && !out2.failed) { const d = drafts.get(key(full)); if (d) { drafts.delete(key(full)); drafts.set(key(out2.path), d) } folder(parent(out2.path)) } })
+    name.onclick = () => question('New name', full, async to => { const out2 = await ask({ op: 'move', from: full, to }); if (out2 && !out2.failed) { drafts.rename(key(full), key(out2.path)); folder(parent(out2.path)) } })
     li.append(row, name); list.append(li)
   }
   body.replaceChildren(list)
@@ -102,17 +108,18 @@ async function file(path) {
 }
 function editor(now, draft) {
   const body = $('.files-body'), box = document.createElement('textarea'), foot = document.createElement('div'), mine = open.path, pretty = /\.(md|markdown)$/i.test(mine), view = document.createElement('article')
-  box.value = draft?.text ?? now.text
+  const windows = /\r\n/.test(now.text), whole = () => windows ? box.value.replace(/\n/g, '\r\n') : box.value
+  box.value = plain(draft?.text ?? now.text)
   box.spellcheck = pretty || /\.txt$/i.test(mine)
   box.setAttribute('aria-label', 'Text of ' + mine); box.maxLength = 131072
-  let base = now.text, version = draft?.version ?? now.version
+  let base = plain(now.text), version = draft?.version ?? now.version
   foot.className = 'files-foot'
   foot.innerHTML = '<small></small><span class="spacer"></span><button type="button" class="tool">Preview</button><button type="button" class="tool">Discard changes</button><button type="button" class="primary">Save</button>'
   const [note, , show, drop, save] = foot.children
   view.className = 'chat-content files-view'; view.hidden = true
   const mark = () => {
     const changed = box.value !== base
-    if (changed) drafts.set(key(mine), { text: box.value, version }); else drafts.delete(key(mine))
+    if (changed) drafts.set(key(mine), { text: whole(), version }); else drafts.delete(key(mine))
     save.disabled = drop.hidden = !changed
     drop.hidden = !changed
     note.textContent = changed ? 'Not saved' : 'Saved'
@@ -127,12 +134,12 @@ function editor(now, draft) {
   drop.onclick = () => { drafts.delete(key(mine)); file(mine) }
   save.onclick = async () => {
     if (save.disabled) return
-    const text = box.value
+    const text = whole(), written = box.value
     save.disabled = true
     const out = await ask({ op: 'save', path: mine, text, version })
     if (!out || !box.isConnected) return
     if (out.failed) { save.disabled = false; if (out.conflict) conflict(); return }
-    base = text; version = out.version; mark(); say()
+    base = written; version = out.version; mark(); say()
   }
   box.onkeydown = e => {
     if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); save.click() }
@@ -146,7 +153,7 @@ function editor(now, draft) {
       const out = await ask({ op: 'read', path: mine })
       if (!box.isConnected) return
       if (out?.failed) return
-      if (out?.version !== version && box.value === base) { const { scrollTop, selectionStart } = box; base = out.text; version = out.version; box.value = base; box.scrollTop = scrollTop; box.setSelectionRange(selectionStart, selectionStart); mark() }
+      if (out?.version !== version && box.value === base) { const { scrollTop, selectionStart } = box; base = plain(out.text); version = out.version; box.value = base; box.scrollTop = scrollTop; box.setSelectionRange(selectionStart, selectionStart); mark() }
     }
     timer = setTimeout(follow, 3000)
   }
@@ -161,7 +168,6 @@ function conflict() {
 }
 export function showFiles({ project, esc, onClose }) {
   closeFiles()
-  addEventListener('beforeunload', guard) // the same function is only added once
   const el = document.createElement('div')
   el.id = 'files-pane'; el.className = 'side-pane'
   el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'Files')

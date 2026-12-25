@@ -12,7 +12,7 @@ import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
 const clients = {
   hermes: [['hermes', ['acp']], ['.hermes'], true],
   openclaw: [['openclaw', ['acp']], ['.openclaw']],
-  opencode: [['opencode', ['acp']], []],
+  opencode: [['opencode', ['acp', '--print-logs', '--log-level', 'ERROR']], []],
   goose: [['goose', ['acp']], ['.config/goose', '.local/share/goose', '.local/state/goose']],
   qwen: [['qwen', ['--acp']], ['.qwen']],
   kimi: [['kimi', ['acp']], ['.kimi']],
@@ -217,7 +217,11 @@ export function acpSession(child, project, prompt, signal, { onText, onStep } = 
     child.once('close', gone);
     child.stdin.on('error', gone);
     signal.addEventListener('abort', stop, { once: true });
-    child.stderr?.on('data', data => { if (errors.length < 4000) errors += data; });
+    // OpenCode tries again for a long time and only says why in its log.
+    child.stderr?.on('data', data => {
+      errors = (errors + data).slice(-8000);
+      if (/usage limit reached/i.test(errors)) fail('The usage limit of this service is reached. Try again later, or pick another model.');
+    });
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', data => {
       if ((received += data.length) > 8388608) return fail('It sent too much.');

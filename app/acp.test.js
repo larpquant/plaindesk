@@ -58,6 +58,8 @@ test('requests of another agent are refused, and it says why it cannot answer', 
   await assert.rejects(ask(dir, agent(dir, { signIn: true })), /not signed in/);
   await assert.rejects(ask(dir, agent(dir, { run: 'process.exit(1);' })), /Terminal/);
   await assert.rejects(ask(dir, agent(dir, {}), { time: 1500 }), /too long/);
+  // Out of usage: it says so at once, although the agent itself keeps trying.
+  await assert.rejects(ask(dir, agent(dir, { run: "process.stderr.write('error=\"Free usage limit reached. More at x\"');" }), { time: 8000 }), /usage limit/);
   const stop = new AbortController(); setTimeout(() => stop.abort(), 700);
   await assert.rejects(ask(dir, agent(dir, {}), { signal: stop.signal }), /cancelled/);
   await assert.rejects(ask(dir, () => new Map()), /not installed/);
