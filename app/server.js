@@ -49,7 +49,7 @@ for (const file of ['documents.js', 'table.js', 'calendar.js', 'connections.js',
 files['/schedules.js'] = ['schedules.js', 'text/javascript; charset=utf-8'];
 files['/projects.js'] = ['projects.js', 'text/javascript; charset=utf-8'];
 files['/theme.css'] = ['theme.css', 'text/css; charset=utf-8'];
-for (const file of ['palette.js','hub.js','git.js','appearance.js','model-choice.js', 'job-choice.js','suggestions.js']) files['/'+file] = [file, 'text/javascript; charset=utf-8'];
+for (const file of ['palette.js','hub.js','git.js','appearance.js','model-choice.js', 'job-choice.js','suggestions.js','window-drag.js']) files['/'+file] = [file, 'text/javascript; charset=utf-8'];
 for (const file of ['format.js','highlight.js','math.js','diagram.js','drafts.js','setup.js','settings.js','preview.js','files.js']) files['/'+file] = [file, 'text/javascript; charset=utf-8'];
 for (const file of ['simple.css','interface.css','chat.css','pages.css']) files['/'+file] = [file, 'text/css; charset=utf-8'];
 files['/mac.css'] = ['mac.css', 'text/css; charset=utf-8'];

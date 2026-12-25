@@ -31,8 +31,8 @@ const plan = (over = {}) => ({ id: 'p1', goal: 'Make a page', project: '/work/si
 const job = (over = {}) => ({ id: 't1', project: '/work/site', agent: 'claude', prompt: 'Read this', status: 'completed', output: 'Done', workers: [], created: 1, updated: 1, lite: true, ...over });
 
 // Opens the page on `hash`. `act` answers what the page sends (it may change `state`); everything sent is in `sent`.
-async function open(t, hash, state = fake(), { act = () => {}, available = () => true, storage = {}, width = 1280, height = 820 } = {}) {
-  const context = await browser.newContext({ viewport: { width, height } });
+async function open(t, hash, state = fake(), { act = () => {}, available = () => true, storage = {}, width = 1280, height = 820, userAgent } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, ...(userAgent ? { userAgent } : {}) });
   t.after(() => context.close());
   context.setDefaultTimeout(5000);
   const page = await context.newPage(), sent = [], errors = [];
@@ -1080,4 +1080,25 @@ test('a new chat starts with Claude, unless you chose a local model', { skip }, 
   const page = await shows({ chats: [old] });
   await page.locator('.work-row', { hasText: 'Local talk' }).click(); await page.waitForSelector('.thread');
   assert.match(await text(page), /qwen:4b/, 'an open local chat is never moved to Claude');
+});
+
+test('in the Mac app the top of the page moves the window, and its buttons and text still work', { skip }, async t => {
+  const chat = { id: 'c1', title: 'My talk', agent: 'claude', project: '/work/site', status: 'ready', created: 1, updated: 1, messages: [{ role: 'user', content: 'Hi' }, { role: 'assistant', content: 'Hello' }] };
+  const { page } = await open(t, '#chat', fake({ chats: [chat] }), { userAgent: 'Mozilla/5.0 PlaindeskMac' });
+  await page.evaluate(() => { window.moves = []; window.webkit = { messageHandlers: { moveWindow: { postMessage: m => window.moves.push(m) } } } });
+  const drag = async (x, y, far = 30) => { await page.evaluate(() => { window.moves = [] }); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + far, y + 5); await page.mouse.move(x + far + 5, y + 5); await page.mouse.up(); return page.evaluate(() => window.moves); };
+  const at = async s => { const b = await page.locator(s).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  assert.deepEqual(await drag(700, 45), ['drag'], 'the empty top of Home');
+  assert.deepEqual(await drag(...await at('.brand span')), ['drag'], 'the name beside the logo');
+  assert.deepEqual(await drag(...await at('#sidebar-toggle')), [], 'a button is not a handle');
+  assert.deepEqual(await drag(700, 400), [], 'only the top');
+  await page.click('.recent'); await page.waitForSelector('.chat-top');
+  assert.deepEqual(await drag(...await at('.chat-title')), ['drag'], 'the bar with the chat name');
+  const [x, y] = await at('.chat-title');
+  await page.evaluate(() => { window.moves = [] }); await page.mouse.dblclick(x, y); await page.waitForSelector('.chat-title-input');
+  assert.deepEqual(await page.evaluate(() => window.moves), [], 'a double-click on the name still renames');
+  await page.keyboard.press('Escape');
+  const top = await page.locator('.chat-top').boundingBox();
+  await page.mouse.dblclick(top.x + top.width / 2, top.y + 10);
+  assert.deepEqual(await page.evaluate(() => window.moves), ['double']);
 });

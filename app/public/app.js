@@ -1,5 +1,6 @@
 import { logo } from './model-choice.js'
 import {openPalette} from './palette.js'
+import { dragWindow } from './window-drag.js'
 import {renderHub} from './hub.js'
 import {selectPlan, prefillProject} from './projects.js'
 import {selectChat, recents, leaveChat} from './chat.js'
@@ -141,6 +142,7 @@ function showHistory(open){
 }
 historyButton.onclick=()=>showHistory(!document.body.classList.contains('history-open'))
 document.addEventListener('click',e=>{if(!e.target.closest('#recents,#history-toggle'))showHistory(false)})
+dragWindow()
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape' && document.body.classList.contains('history-open')){showHistory(false);historyButton.focus()}
 })

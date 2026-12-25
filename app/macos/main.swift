@@ -10,8 +10,12 @@ struct Snapshot: Decodable { let tasks: [Task]; let chats: [Chat]?; let busy: Bo
 
 // The strip beside the window's buttons: the page is drawn under it, but it moves the window as a title bar does.
 final class TitleStrip: NSView {
+    // Also when another app is in front: the first press already moves the window.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
-        guard event.clickCount == 2 else { window?.performDrag(with: event); return }
+        if event.clickCount == 2 { TitleStrip.doubleClick(window) } else { window?.performDrag(with: event) }
+    }
+    static func doubleClick(_ window: NSWindow?) {
         switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
         case "Minimize": window?.performMiniaturize(nil)
         case "None": break
@@ -38,6 +42,14 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
     // Only the local app's main frame may open a document. Never accept a URL or file path.
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         let origin = message.frameInfo.securityOrigin
+        // The empty top of the page moves the window, but only while the mouse button is really down.
+        if message.name == "moveWindow", message.webView === web, message.frameInfo.isMainFrame, origin.host == endpoint.host, origin.port == endpoint.port {
+            if message.body as? String == "double" { TitleStrip.doubleClick(window) }
+            else if message.body as? String == "drag", NSEvent.pressedMouseButtons & 1 == 1, let w = window,
+                    let press = NSEvent.mouseEvent(with: .leftMouseDown, location: w.mouseLocationOutsideOfEventStream, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                        windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { w.performDrag(with: press) }
+            return
+        }
         guard message.name == "previewPDF", message.webView === web, message.frameInfo.isMainFrame,
               origin.protocol == "http", origin.host == endpoint.host, origin.port == endpoint.port,
               let encoded = message.body as? String, encoded.utf8.count <= 28_000_000,
@@ -290,6 +302,7 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
             let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1160, height: 780), configuration: setup)
             web.uiDelegate = self
             web.configuration.userContentController.add(self, name: "previewPDF")
+            web.configuration.userContentController.add(self, name: "moveWindow")
             let w = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             w.title = "Plaindesk"
             w.titlebarAppearsTransparent = true
