@@ -1040,3 +1040,44 @@ test('the list beside Settings goes to a part and marks it', { skip }, async t =
   await page.click('[data-part=your-looks]'); await page.click('[data-part=your-skills]');
   assert.equal(await page.locator('.settings-nav [aria-current]').innerText(), 'Assistant skills', 'a second quick click counts too');
 });
+
+test('a chat without an answer says why on Home, and goes on with its own AI or another', { skip }, async t => {
+  const failed = (id, title, over) => ({ id, title, agent: 'codex', cloudModel: 'gpt-6', project: '/work/site', status: 'failed', error: 'The usage limit is reached.', created: 1, updated: 1,
+    messages: [{ role: 'user', content: title }], ...over });
+  const cut = [{ role: 'user', content: 'x' }, { role: 'assistant', content: 'Half a', stopped: true, cut: 'failed' }];
+  const chats = [failed('c1', 'No reply'), failed('c2', 'Cut off', { messages: cut }), failed('c3', 'Working', { mode: 'agent', messages: cut }),
+    failed('c4', 'Two', { pair: 'pair-0001' }), failed('c5', 'Two', { pair: 'pair-0001' })];
+  const act = async (a, s) => { const c = s.chats.find(x => x.id === a.id); if (c) { c.status = 'running'; delete c.error } };
+  for (const [title, button, want] of [
+    ['No reply', 'Try again', { type: 'chatRetry', id: 'c1' }],
+    ['No reply', 'Try with Claude X', { type: 'chatRetry', id: 'c1', agent: 'claude', cloudModel: 'claude-x' }],
+    ['Cut off', 'Continue', { type: 'chatContinue', id: 'c2' }],
+    ['Working', 'Continue with Claude X', { type: 'chat', id: 'c3', agent: 'claude', cloudModel: 'claude-x', mode: 'agent' }]]) {
+    const { page, sent } = await open(t, '#chat', fake({ chats: structuredClone(chats), cloud: { claude: [{ id: 'claude-x', name: 'Claude X' }], codex: [{ id: 'gpt-6', name: 'GPT-6' }], gemini: [] }, providers: { claude: true, codex: true } }), { act });
+    const row = page.locator('.work-failed', { hasText: title });
+    await row.waitFor();
+    assert.match(await row.innerText(), /The usage limit is reached/);
+    assert.equal(await page.locator('.work-failed', { hasText: 'Two' }).locator('[data-fix]').count(), 0, 'side by side is only opened');
+    await row.getByRole('button', { name: button, exact: true }).click();
+    await page.waitForSelector('.thread');
+    const { prompt, ...got } = sent.find(a => a.id === want.id && a.type !== 'chatFlag');
+    assert.deepEqual(got, want);
+    assert.equal(Boolean(prompt), want.type === 'chat');
+  }
+});
+
+test('a new chat starts with Claude, unless you chose a local model', { skip }, async t => {
+  const cloud = { claude: [{ id: 'claude-opus-9', name: 'Opus 9' }, { id: 'claude-sonnet-9', name: 'Sonnet 9' }], codex: [], gemini: [] };
+  const old = { id: 'c1', title: 'Local talk', agent: 'ollama', model: 'gone:1b', project: '/work/site', status: 'ready', created: 1, updated: 1, messages: [{ role: 'user', content: 'Hi' }, { role: 'assistant', content: 'Hello' }] };
+  const shows = async (over, pick) => { const { page } = await open(t, '#chat', fake({ models: ['qwen:4b', 'gemma:9b'], model: 'qwen:4b', cloud, ...over }), { storage: pick ? { 'chat-pick': JSON.stringify(pick) } : {} });
+    await page.waitForSelector('.model-button'); return page };
+  const text = page => page.locator('.model-button').first().innerText();
+  assert.match(await text(await shows()), /Sonnet 9/);
+  assert.match(await text(await shows({}, { who: 'hermes', model: 'this-mac' })), /Sonnet 9/, 'an AI that is not ready');
+  assert.match(await text(await shows({}, { who: 'local:gemma:9b' })), /gemma:9b/, 'your own choice');
+  assert.match(await text(await shows({}, { who: 'local:gone:1b' })), /qwen:4b/, 'local stays local');
+  assert.match(await text(await shows({ providers: { claude: false } })), /qwen:4b/);
+  const page = await shows({ chats: [old] });
+  await page.locator('.work-row', { hasText: 'Local talk' }).click(); await page.waitForSelector('.thread');
+  assert.match(await text(page), /qwen:4b/, 'an open local chat is never moved to Claude');
+});

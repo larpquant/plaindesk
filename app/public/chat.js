@@ -126,10 +126,12 @@ export function chat(root, state, helpers) {
   const levelsOf = (p, first = p === picks[0]) => { const m = modelList(p.who).find(m => m.id === p.model); return [...(m?.efforts || []), ...(m?.ultracode && first && !head ? ['ultracode'] : [])] }
   // Make each pick valid: a known assistant, and a model and effort it offers.
   const fix = (p, fallback) => {
-    if (!choices.includes(p.who)) p.who = fallback
+    if (!choices.includes(p.who)) { p.who = fallback; delete p.model }
     if (!choices.includes(p.who)) p.who = models.includes(state.model) ? 'local:' + state.model : choices[0] || ''
     const list = modelList(p.who)
     if (list.length) {
+      // A first chat with Claude starts on Sonnet: quick, and lighter on your plan than the largest model.
+      if (!p.model && !current && p.who === 'claude') p.model = list.find(m => m.id.startsWith('claude-sonnet'))?.id
       if (!list.some(m => m.id === p.model)) p.model = list[0].id
       const efforts = levelsOf(p)
       if (!efforts.includes(p.effort)) p.effort = p.effort === 'ultracode' && efforts.includes('xhigh') ? 'xhigh' : efforts.includes('medium') ? 'medium' : efforts[0]
@@ -138,7 +140,8 @@ export function chat(root, state, helpers) {
     return p
   }
   picks.forEach((p, i) => set(p, wanted[i]))
-  fix(picks[0]); fix(picks[1], choices.find(c => c !== picks[0].who))
+  // A new chat starts with Claude, which does not load this computer. A local model you chose stays, and so does an open chat's own AI.
+  fix(picks[0], !current && !picks[0].who?.startsWith('local:') ? 'claude' : undefined); fix(picks[1], choices.find(c => c !== picks[0].who))
   // Side by side should compare two different set-ups.
   const differ = () => {
     if (!['who', 'model', 'effort'].every(k => picks[1][k] === picks[0][k])) return
@@ -1020,6 +1023,12 @@ export function chatState(sides) {
   return sides.some(c => c.pair) ? 'Side by side' : ''
 }
 
+// How a chat without an answer can go on: send your message again, or pick up a reply that was cut off.
+export function canFix(c) {
+  const last = c.messages?.at(-1)
+  return c.status !== 'failed' || c.pair || c.next ? '' : last?.role === 'user' ? 'retry' : last?.stopped ? 'continue' : ''
+}
+
 // Colour only where it means something: waiting for you, went wrong, or busy.
 const stateTone = s => ['Waiting for you', 'Review edits', 'Follow-up paused'].includes(s) ? 'needs' : s === 'No answer' ? 'failed' : s === 'Replying…' ? 'busy' : ''
 // The first words of the last answer, without the marks of its layout.
@@ -1033,14 +1042,26 @@ export const plainWords = text => String(text || '').slice(0, 600)
 const gist = c => plainWords(c.messages?.findLast(m => m.role === 'assistant' && !m.note && m.content)?.content)
 const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return !t ? '' : m < 1 ? 'now' : m < 60 ? m + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) }
 // Home: what waits for you, then the chats you can go on with. Drawn apart from the page, so your typing stays put.
-function drawHome(root, state, { esc, pickTask, latest }, go) {
+function drawHome(root, state, { esc, pickTask, latest, sync }, go) {
   const box = root.querySelector('#home-work')
   if (!box) return
   const chats = state.chats || [], folder = p => state.folderLabels?.[p] || p?.split('/').pop() || '', byKey = new Map()
   for (const c of chats) byKey.set(key(c), [...(byKey.get(key(c)) || []), c])
-  const all = [...byKey.values()].map(sides => ({ c: sides[0], state: chatState(sides), at: Math.max(...sides.map(c => c.updated || c.created || 0)) })).filter(x => !x.c.archived).sort((a, b) => b.at - a.at)
+  const all = [...byKey.values()].map(sides => ({ c: sides[0], sides, state: chatState(sides), at: Math.max(...sides.map(c => c.updated || c.created || 0)) })).filter(x => !x.c.archived).sort((a, b) => b.at - a.at)
   const row = (kind, id, mark, title, text, where, side, tone = '') => `<li><button type="button" class="work-row" data-kind="${kind}" data-open="${esc(id)}">${mark}<span class="work-text"><b>${esc(title.slice(0, 120))}</b>${text ? `<small>${esc(text)}</small>` : ''}</span><span class="work-where">${esc(where)}</span><span class="work-side ${tone}">${esc(side)}</span></button></li>`
-  const chatRow = x => row('chat', x.c.id, logo(x.c.agent || 'ollama'), chatName(x.c), gist(x.c), folder(x.c.project), x.state || ago(x.at), stateTone(x.state))
+  // The AI in the message box, to try a failed chat with instead of its own.
+  const pick = lasting(picks[0]), pickName = !pick.who ? '' : pick.who.startsWith('local:') ? pick.who.slice(6) : (state.cloud?.[pick.who] || []).find(m => m.id === pick.model)?.name || online[pick.who] || ''
+  const fixes = c => {
+    const how = canFix(c)
+    if (!how) return ''
+    const own = pickFromChat(c), other = pickName && (own.who !== pick.who || own.model !== pick.model) && (c.mode !== 'agent' || ['claude', 'codex'].includes(pick.who))
+    return `<div class="work-fix"><button type="button" class="secondary" data-fix="${esc(c.id)}">${how === 'retry' ? 'Try again' : 'Continue'}</button>${other ? `<button type="button" class="secondary" data-fix="${esc(c.id)}" data-other>${how === 'retry' ? 'Try' : 'Continue'} with ${esc(pickName)}</button>` : ''}</div>`
+  }
+  const chatRow = x => {
+    const failed = x.state === 'No answer' && x.sides.find(c => c.status === 'failed')
+    const html = row('chat', x.c.id, logo(x.c.agent || 'ollama'), chatName(x.c), failed && failed.error || gist(x.c), folder(x.c.project), x.state || ago(x.at), stateTone(x.state))
+    return failed ? html.replace('<li>', '<li class="work-failed">').replace(/<\/li>$/, () => fixes(failed) + '</li>') : html
+  }
   const needs = all.filter(x => stateTone(x.state) === 'needs')
   const plans = (state.plans || []).filter(p => ['ready', 'paused'].includes(p.status) || p.status === 'working' && p.steps?.some(s => s.status === 'review'))
   const inPlan = new Set((state.plans || []).flatMap(p => (p.steps || []).map(s => s.taskId)))
@@ -1053,7 +1074,7 @@ function drawHome(root, state, { esc, pickTask, latest }, go) {
   const html = part('Needs you', waiting) + part('Continue', go5.map(chatRow))
   root.querySelector('.chat-layout').classList.toggle('has-work', Boolean(html))
   if (drawn.get(box) === html) return
-  const held = box.contains(document.activeElement) && document.activeElement.dataset.open
+  const held = box.contains(document.activeElement) && (document.activeElement.dataset.open || document.activeElement.dataset.fix)
   box.innerHTML = html; drawn.set(box, html)
   if (held) box.querySelector(`[data-open="${CSS.escape(held)}"]`)?.focus({ preventScroll: true })
   box.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
@@ -1061,6 +1082,19 @@ function drawHome(root, state, { esc, pickTask, latest }, go) {
     if (kind === 'chat') go(() => selectChat(open, latest()?.chats || chats))
     else if (kind === 'plan') { selectPlan(open); location.hash = 'project-mode' }
     else { pickTask(open); location.hash = 'tasks' }
+  })
+  box.querySelectorAll('[data-fix]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.fix, c = (latest()?.chats || chats).find(x => x.id === id), how = c && canFix(c)
+    if (!how) return
+    const buttons = [...b.parentElement.children], from = selection
+    buttons.forEach(x => x.disabled = true)
+    // With its own AI the server repeats what the chat used. With another one, only the AI changes.
+    const p = lasting(picks[0]), who = !('other' in b.dataset) ? {} : {
+      ...(p.who.startsWith('local:') ? { agent: 'ollama', model: p.who.slice(6) } : { agent: p.who, ...(p.model ? { cloudModel: p.model } : {}), ...(p.effort ? { effort: p.effort } : {}) }),
+      ...(c.web && ['claude', 'codex'].includes(p.who) ? { web: true } : {}), ...(c.edit ? { edit: true } : {}), ...(c.mode === 'agent' ? { mode: 'agent' } : {}) }
+    const ok = await sync(how === 'retry' ? { type: 'chatRetry', id, ...who } : who.agent ? { type: 'chat', id, prompt: 'Continue where you stopped. Do not redo what is already done.', ...who } : { type: 'chatContinue', id })
+    if (!ok) buttons.forEach(x => x.disabled = false)
+    else if (from === selection && box.isConnected && document.body.dataset.page === 'chat') go(() => selectChat(id, latest()?.chats || chats))
   })
 }
 

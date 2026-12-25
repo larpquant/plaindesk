@@ -28,8 +28,9 @@ test('says which AIs are ready', () => {
   assert.equal(anyReady(state({}, ['qwen3.5:4b'])), true);
   assert.equal(anyReady(undefined), false);
 });
-test('picks an AI that works, free and private first', () => {
-  assert.equal(bestAssistant(state({ claude: true, codex: true }, ['m'])), 'ollama');
+test('picks an AI that works, and a local one only when Claude and Codex are missing', () => {
+  assert.equal(bestAssistant(state({ claude: true, codex: true }, ['m'])), 'claude');
+  assert.equal(bestAssistant(state({ gemini: true }, ['m'])), 'ollama');
   assert.equal(bestAssistant(state({ codex: true, gemini: true })), 'codex');
   assert.equal(bestAssistant(state({ gemini: true }), ['ollama', 'claude', 'codex']), null);
   assert.equal(bestAssistant(state()), null);

@@ -29,8 +29,8 @@ export const assistants = state => LIST.map(item => {
   return { id, name, note, signIn, ready, steps }
 })
 export const anyReady = state => LIST.some(a => isReady(state, a.id))
-// The AI to start with: free and private first. `allowed` limits it to the ones a page can use.
-export const bestAssistant = (state, allowed = LIST.map(a => a.id)) => LIST.find(a => allowed.includes(a.id) && isReady(state, a.id))?.id ?? null
+// The AI to start with: Claude and Codex first, because a local model loads this computer. `allowed` limits it to the ones a page can use.
+export const bestAssistant = (state, allowed = LIST.map(a => a.id)) => ['claude', 'codex', 'ollama', 'gemini'].find(id => allowed.includes(id) && isReady(state, id)) ?? null
 
 const command = (text, esc) => `<span class="setup-command"><code>${esc(text)}</code><button type="button" data-copy="${esc(text)}">Copy</button></span>`
 export function setupHtml(state, esc) {

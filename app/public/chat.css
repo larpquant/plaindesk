@@ -38,6 +38,9 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
 .work-text b { font-weight: 550 }
 .work-text small { margin: 1px 0 0; font-size: 12px; color: var(--muted) }
 .work-where, .work-side { font-size: 12px; color: var(--muted) }
+.work-failed .work-text small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal }
+.work-fix { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 10px 38px }
+.work-fix button { min-height: 26px; padding: 3px 10px; font-size: 12px }
 .work-side { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
 .work-side:is(.needs,.failed,.busy) { font-weight: 550 }
 @media (max-width: 700px) { .work-row { grid-template-columns: 16px minmax(0,1fr) auto } .work-where { display: none } }
