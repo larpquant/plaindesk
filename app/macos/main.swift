@@ -8,6 +8,17 @@ struct Chat: Decodable { let id: String; let status: String; let name: String; l
 struct Job: Decodable { let id: String; let name: String; let status: String; let at: Double }
 struct Snapshot: Decodable { let tasks: [Task]; let chats: [Chat]?; let busy: Bool?; let jobs: [Job]?; let keep: Bool? }
 
+// The strip beside the window's buttons: the page is drawn under it, but it moves the window as a title bar does.
+final class TitleStrip: NSView {
+    override func mouseDown(with event: NSEvent) {
+        guard event.clickCount == 2 else { window?.performDrag(with: event); return }
+        switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+        case "Minimize": window?.performMiniaturize(nil)
+        case "None": break
+        default: window?.performZoom(nil)
+        }
+    }
+}
 final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate, WKUIDelegate, NSWindowDelegate, WKScriptMessageHandler {
     let endpoint = URL(string: "http://127.0.0.1:4280")!
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -273,12 +284,20 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
         let safe = chat.flatMap { $0.range(of: "^[0-9A-Za-z-]{8,64}$", options: .regularExpression) != nil ? $0 : nil }
         let page = URL(string: safe.map { "/#chat?open=" + $0 } ?? "/#chat", relativeTo: endpoint)!
         if window == nil {
-            let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1100, height: 750))
+            // The page draws up under the title bar; it leaves room when it sees this name.
+            let setup = WKWebViewConfiguration()
+            setup.applicationNameForUserAgent = "PlaindeskMac"
+            let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1160, height: 780), configuration: setup)
             web.uiDelegate = self
             web.configuration.userContentController.add(self, name: "previewPDF")
-            let w = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            let w = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             w.title = "Plaindesk"
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
             w.contentView = web
+            let strip = TitleStrip(frame: NSRect(x: 0, y: web.isFlipped ? 0 : web.bounds.height - 28, width: web.bounds.width, height: 28))
+            strip.autoresizingMask = [.width, web.isFlipped ? .maxYMargin : .minYMargin]
+            web.addSubview(strip)
             w.center()
             w.isReleasedWhenClosed = false
             w.delegate = self

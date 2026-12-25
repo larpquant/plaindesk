@@ -18,56 +18,60 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
 :root[data-width=wide] .chat-layout { --measure: 1020px }
 .chat-layout.empty .chat-welcome {
   display: flex; flex-direction: column; align-items: center; justify-content: safe center;
-  padding: 32px 28px max(48px,10dvh); flex: 1; gap: 0; overflow: auto; overscroll-behavior: contain;
+  padding: 32px 24px max(48px,10dvh); flex: 1; gap: 0; overflow: auto; overscroll-behavior: contain;
 }
-.chat-welcome > * { flex: none }
-.landscape { display: block; width: min(430px,80%); height: auto; mask-image: none; overflow: visible; margin: 0 0 19px }
-[data-palette=dark] .ranges { opacity: .91 }
-[data-palette=dark] .flock { stroke: #9cafa9 }
-.welcome-in .landscape { animation: fade .5s var(--ease) }
-.welcome-in .sunrise { animation: sunrise .92s var(--ease) }
-.welcome-in .flock { animation: drift 1.24s var(--ease) }
-.welcome-in .glints { animation: glint 1.4s var(--ease) }
-@keyframes sunrise { from { transform: translateY(20px); opacity: .25 } }
-@keyframes drift { from { transform: translate(-24px,5px); opacity: 0 } }
-@keyframes glint { from { transform: translateX(-9px); opacity: .1 } }
-.chat-welcome h2 {
-  color: var(--text); text-align: center; margin: 0 0 32px;
-  font: 400 clamp(35px,3.3vw,47px)/1.12 var(--display); letter-spacing: -.047em; text-wrap: balance;
-}
-.chat-welcome.welcome-in h2 { animation: appear .45s var(--ease) }
+.chat-layout.empty.has-work .chat-welcome { justify-content: flex-start; padding-top: clamp(28px,11dvh,104px) }
+.chat-welcome > * { flex: none; width: 100%; max-width: 760px }
+#workspace .chat-welcome h2 { color: var(--text); margin: 0 0 14px; padding: 0; text-align: left; font: 600 21px/1.3 var(--display); letter-spacing: -.35px; text-wrap: balance }
+#workspace .chat-welcome>p { margin: 0 0 12px; text-align: left; font-size: 13.5px }
+/* Home: what waits for you and where you left off. */
+#workspace .work { margin: 26px 0 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none }
+.work h3 { margin: 0; padding: 0 10px 6px; font-size: 12px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line) }
+.work ul { list-style: none; margin: 0; padding: 0 }
+.work li { border-bottom: 1px solid var(--line-soft) }
+.work-row { display: grid; grid-template-columns: 16px minmax(0,1fr) minmax(0,110px) 104px; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 0; background: none; color: var(--text); font-size: 13px; line-height: 1.4; text-align: left }
+.work-row:hover { background: var(--hover) }
+.work-row:focus-visible { outline-offset: -2px }
+.work-row .logo { width: 16px; height: 16px; margin: 0 }
+.work-text { min-width: 0 }
+.work-text :is(b,small), .work-where { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.work-text b { font-weight: 550 }
+.work-text small { margin: 1px 0 0; font-size: 12px; color: var(--muted) }
+.work-where, .work-side { font-size: 12px; color: var(--muted) }
+.work-side { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
+.work-side:is(.needs,.failed,.busy) { font-weight: 550 }
+@media (max-width: 700px) { .work-row { grid-template-columns: 16px minmax(0,1fr) auto } .work-where { display: none } }
 .chat-compose {
   position: relative; display: block; width: 100%; max-width: calc(var(--measure) + 48px); flex: none;
-  margin: 0 auto; padding: 12px 24px max(24px,env(safe-area-inset-bottom)); background: transparent;
+  margin: 0 auto; padding: 8px 24px max(16px,env(safe-area-inset-bottom)); background: transparent;
   container-type: inline-size;
 }
-.chat-welcome .chat-compose { padding: 0; max-width: 726px; margin: 0 }
+.chat-welcome .chat-compose { padding: 0; max-width: 760px; margin: 0 }
 .chat-compose .composer {
-  display: block; margin: 0; padding: 17px 13px 12px; background: var(--panel); color: var(--text); border-radius: 23px;
+  display: block; margin: 0; padding: 12px 8px 8px; background: var(--panel); color: var(--text); border-radius: 10px;
   border: 1px solid var(--edge); box-shadow: var(--lift); transition: box-shadow var(--flow) var(--ease), border-color var(--flow) var(--ease);
 }
 .chat-compose .composer:focus-within {
-  border-color: color-mix(in srgb, var(--text) 33%,var(--line)); box-shadow: var(--lift), 0 0 0 3px var(--hover)
+  border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent)
 }
 #workspace .composer textarea {
   display: block; background: none; outline: none; border: 0; resize: none; border-radius: 0; color: var(--text);
-  font: inherit; font-size: 16px; line-height: 1.5; min-height: 26px; max-height: min(240px,32dvh);
+  font: inherit; font-size: 15px; line-height: 1.5; min-height: 24px; max-height: min(240px,32dvh);
   margin: 0; padding: 0 7px; width: 100%; caret-color: var(--accent); overscroll-behavior: contain;
 }
 .composer textarea::placeholder { color: var(--faint) }
-.composer-row { display: flex; flex-flow: row nowrap; align-items: center; margin: 15px 0 0; min-width: 0; gap: 5px }
-.chat-welcome .composer-row { margin-top: 30px }
-.chat-welcome .composer { padding-top: 20px }
+.composer-row { display: flex; flex-flow: row nowrap; align-items: center; margin: 10px 0 0; min-width: 0; gap: 4px }
+.chat-welcome .composer-row { margin-top: 26px }
 .composer-row .spacer { flex: 1 0 0 }
 .composer-row .column-head, .chat-actions .column-head { display: flex; padding: 0; position: static; margin: 0; flex: none }
 .tool.more-options, .send-button, .model-button, .effort-button, .folder-control, .queue-next {
   display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px;
-  margin: 0; width: auto; min-width: 0; padding: 0 8px; height: 34px; border: 0; border-radius: 10px;
+  margin: 0; width: auto; min-width: 0; padding: 0 8px; height: 28px; border: 0; border-radius: 6px;
   font-size: 13px; line-height: 1.3; font-weight: 500; color: var(--sub); white-space: nowrap;
   background: none; box-shadow: none;
 }
-.tool.more-options { border-radius: 50%; border: 1px solid var(--line); width: 34px; padding: 0; color: var(--text) }
-.more-options svg { width: 20px; height: 20px; transition: transform var(--flow) var(--ease) }
+.tool.more-options { width: 28px; padding: 0; color: var(--sub) }
+.more-options svg { width: 18px; height: 18px; transition: transform var(--flow) var(--ease) }
 .more-options.open svg { transform: rotate(45deg) }
 .folder-control { position: relative; color: var(--muted); flex: 0 1 auto; max-width: 32%; font-weight: 450 }
 .folder-control svg:first-child { width: 16px; height: 16px; stroke-width: 1.65 }
@@ -85,43 +89,38 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
 .effort-button:is(:hover,.open) .effort-meter { color: var(--accent) }
 .effort-meter path { transition: opacity var(--flow) var(--ease) }
 .send-button, .send-button.stop, .send-button:enabled:hover {
-  color: var(--inverse); background: var(--solid); border: 0; border-radius: 50%; width: 36px; height: 36px; padding: 0;
+  color: var(--inverse); background: var(--solid); border: 0; border-radius: 6px; width: 30px; height: 28px; padding: 0; margin-left: 4px;
 }
-.send-button:disabled { opacity: 1; color: var(--inverse); background: color-mix(in srgb, var(--solid) 45%,var(--panel)) }
-.send-button:enabled:hover { background: color-mix(in srgb, var(--solid) 87%,var(--panel)); transform: translateY(-1px) }
-.send-button:enabled:active { transform: scale(.92) }
-.send-button:not(.stop) svg { width: 21px; height: 21px; stroke-width: 2.25 }
+.send-button:disabled { opacity: 1; color: var(--faint); background: var(--panel-2) }
+.send-button:enabled:hover { background: color-mix(in srgb, var(--solid) 87%,var(--panel)) }
+.send-button:not(.stop) svg { width: 17px; height: 17px; stroke-width: 2.25 }
 .queue-next { color: var(--accent); background: var(--wash) }
 .chat-chips { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0 5px 12px }
-.tool.chip { height: 28px; font-size: 12px; color: var(--accent); background: var(--wash); max-width: 100%; border: 0; border-radius: 9px }
+.tool.chip { height: 24px; font-size: 12px; color: var(--accent); background: var(--wash); max-width: 100%; border: 0; border-radius: 5px }
 .tool.chip span { display: inline-block; font-size: 15px; color: inherit }
 .tool.chip[data-off=all] { color: var(--red); background: var(--red-soft) }
-.chat-compose .chat-hint { margin: 10px auto 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; text-align: center }
+.chat-compose .chat-hint { margin: 8px auto 0; color: var(--muted); font-size: 12px; line-height: 1.5; text-align: center }
 .chat-compose .agent-note { color: var(--amber) }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0 }
-.chat-welcome .starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; margin: 22px 0 0 }
+.chat-welcome .starters { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; margin: 10px 0 0 }
 .chat-welcome .starters button {
-  display: inline-flex; gap: 7px; padding: 0 14px; min-height: 37px; border: 1px solid var(--line); border-radius: 18px;
-  background: transparent; font-size: 13px; line-height: 1.3; font-weight: 450; color: var(--sub); box-shadow: none;
+  display: inline-flex; gap: 6px; padding: 0 10px; min-height: 28px; border: 1px solid var(--line); border-radius: 6px;
+  background: transparent; font-size: 12.5px; line-height: 1.3; font-weight: 450; color: var(--sub); box-shadow: none;
 }
-.chat-welcome .starters button:hover { background: var(--panel); border-color: var(--edge); box-shadow: 0 2px 5px #2526180a; transform: translateY(-1px) }
-.chat-welcome .starters svg { stroke-width: 1.65; width: 16px; height: 16px; color: #be772b }
-.chat-welcome .starters button:nth-child(2) svg { color: #4d8977 }
-.chat-welcome .starters button:nth-child(3) svg { color: #5577a6 }
-.chat-welcome .starters button:nth-child(4) svg { color: #946aae }
-[data-palette=dark] .chat-welcome .starters svg { filter: brightness(1.34) }
+.chat-welcome .starters button:hover { background: var(--hover); border-color: var(--edge); color: var(--text) }
+.chat-welcome .starters svg { stroke-width: 1.65; width: 14px; height: 14px; color: var(--muted) }
 
 
 /* Menus share one measured anchor on desktop and become a bottom sheet on phones. */
 .model-menu {
   position: fixed; inset: auto; z-index: 35; width: min(354px,calc(100vw - 24px)); max-height: min(490px,75dvh);
-  display: block; padding: 7px; overflow: auto; overscroll-behavior: contain; text-align: left; white-space: normal;
-  background: var(--panel); color: var(--text); border: 1px solid var(--line-soft); border-radius: 17px; box-shadow: var(--shadow);
+  display: block; padding: 5px; overflow: auto; overscroll-behavior: contain; text-align: left; white-space: normal;
+  background: var(--panel); color: var(--text); border: 1px solid var(--edge); border-radius: 10px; box-shadow: var(--shadow);
   backdrop-filter: none; -webkit-backdrop-filter: none; transform-origin: top center; animation: open-popover .17s var(--ease)
 }
 .sheet-heading, .sheet-shade { display: none }
 .chat-compose .model-menu.skill-menu {
-  inset: auto; width: min(440px, calc(100vw - 16px)); border-radius: 16px; padding: 6px;
+  inset: auto; width: min(440px, calc(100vw - 16px)); border-radius: 10px; padding: 5px;
   box-shadow: var(--shadow); animation: open-popover .12s var(--ease);
 }
 .skill-menu .menu-row :is(b,small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -130,14 +129,13 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
 @keyframes open-popover { from { opacity: 0; transform: scale(.974) } }
 /* Effort slider: a drawn track that glides between the levels, with the real range input on top of it. */
 .model-menu.effort-list {
-  --size: 38px; --track-fill: var(--accent); --knob: #fff;
+  --size: 30px; --track-fill: var(--solid); --knob: #fff;
   width: min(332px,calc(100vw - 24px)); padding: 15px 16px 14px;
 }
-:root[data-palette="dark"] .effort-list { --track-fill: #4d7f72; --knob: #f4f7f4 }
 .effort-title { display: block; color: var(--muted); font-size: 12.5px; font-weight: 500 }
 .effort-level { margin: 5px 0 15px }
-.effort-level b { display: block; font: 400 25px/1.25 var(--display); letter-spacing: -.5px }
-.effort-level small { display: block; min-height: 19px; margin-top: 2px; color: var(--sub); font-size: 13px; line-height: 19px }
+.effort-level b { display: block; font: 600 17px/1.3 var(--display); letter-spacing: -.2px }
+.effort-level small { display: block; min-height: 19px; margin-top: 2px; color: var(--muted); font-size: 12.5px; line-height: 19px }
 .effort-level.up > * { animation: level-up .26s var(--ease) both }
 .effort-level.down > * { animation: level-down .26s var(--ease) both }
 .effort-level > small { animation-delay: 28ms }
@@ -177,22 +175,22 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
 @keyframes stop-wave { 45% { transform: scale(2); opacity: 1 } }
 .model-menu.chat-menu { width: min(276px,calc(100vw - 24px)) }
 .model-menu.model-list { width: min(382px,calc(100vw - 24px)) }
-.menu-tabs { display: flex; gap: 3px; padding: 3px; margin: 2px; background: var(--panel-2); border-radius: 11px }
-.menu-tabs button { flex: 1; height: 34px; gap: 5px; font-size: 12px; font-weight: 500; color: var(--sub); justify-content: center; border-radius: 9px }
+.menu-tabs { display: flex; gap: 2px; padding: 2px; margin: 2px; background: var(--panel-2); border-radius: 7px }
+.menu-tabs button { flex: 1; height: 27px; gap: 5px; font-size: 12px; font-weight: 500; color: var(--sub); justify-content: center; border-radius: 5px }
 .menu-tabs .logo { width: 15px; height: 15px; margin: 0 }
 .menu-tabs button.on { box-shadow: 0 1px 3px #10121216; color: var(--text); background: var(--panel) }
 .menu-tabs button:disabled { opacity: .5 }
 .menu-tabs button:enabled:not(.on):hover { background: var(--hover) }
-.menu-note, .menu-foot { display: block; margin: 9px 11px 10px; color: var(--muted); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere }
+.menu-note, .menu-foot { display: block; margin: 7px 9px 7px; color: var(--muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere }
 .menu-foot { padding-top: 10px; border-top: 1px solid var(--line-soft); color: var(--accent); font-weight: 500 }
 .menu-row, .model-menu .helper-row {
   display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px;
-  width: 100%; min-width: 0; padding: 9px 11px; border-radius: 11px; background: none;
-  text-align: left; font-size: 14px; line-height: 1.35; font-weight: 400; color: var(--text); white-space: normal;
+  width: 100%; min-width: 0; padding: 6px 9px; border-radius: 6px; background: none;
+  text-align: left; font-size: 13px; line-height: 1.35; font-weight: 400; color: var(--text); white-space: normal;
 }
 .menu-row span { flex: 1; min-width: 0; overflow-wrap: anywhere }
-.menu-row b { font-weight: 500; font-size: 14px; color: inherit }
-.menu-row small { display: block; margin: 2px 0 0; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.4 }
+.menu-row b { font-weight: 500; font-size: 13px; color: inherit }
+.menu-row small { display: block; margin: 0; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.4 }
 .menu-row svg { color: var(--accent); flex: none; width: 17px; height: 17px }
 .menu-row.on { color: var(--accent); background: var(--wash) }
 .menu-row:enabled:hover, .menu-row.on:enabled:hover { color: var(--text); background: var(--hover) }
@@ -202,7 +200,7 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
 .menu-row.danger b { color: var(--red) }
 .menu-row.more b { color: var(--accent); font-size: 13px }
 .helper-row select { border-radius: 8px; max-width: 46%; font-size: 13px; padding: 6px; height: 34px; text-overflow: ellipsis }
-.chat-chips .tool.chip { flex: 0 1 auto; height: auto; min-height: 29px; overflow-wrap: anywhere; white-space: normal }
+.chat-chips .tool.chip { flex: 0 1 auto; height: auto; min-height: 24px; overflow-wrap: anywhere; white-space: normal }
 .model-controls, .folder-control, .model-button, .effort-button, .menu-tabs { flex-flow: row nowrap }
 .folder-control { width: auto; margin: 0; align-self: center }
 .model-controls { flex-shrink: 0; max-width: 67% }
@@ -216,7 +214,7 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
   .folder-control.locked { min-width: 26px }
   .composer-row:has(.queue-next:not([hidden])) .effort-button span { display: none }
   .composer-row:has(.queue-next:not([hidden])) .model-controls { max-width: calc(100% - 184px) }
-  .chat-compose .composer { padding: 15px 10px 10px }
+  .chat-compose .composer { padding: 11px 7px 7px }
   .effort-meter { width: 16px }
 }
 @container (max-width: 340px) {
@@ -239,20 +237,18 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
   .chat-layout.empty .chat-welcome { padding: 20px 18px max(45px, 9dvh) }
   .chat-compose { padding: 10px 13px max(13px, env(safe-area-inset-bottom)) }
 }
-@media (max-width: 700px) {
-  .chat-welcome .starters { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; width: min(100%,365px); margin: 18px 0 0 }
-  .chat-welcome .starters button { justify-content: center; font-size: 13px; min-height: 40px; border-radius: 14px; padding: 7px; gap: 6px }
-}
 @media (max-width: 640px) {
-  .landscape { width: min(92%,350px); margin-bottom: 18px }
   .chat-layout.empty .chat-welcome { padding-inline: 14px }
-  .chat-welcome h2 { font-size: clamp(29px,8.9vw,39px); margin-bottom: 25px }
   .chat-welcome .composer-row { margin-top: 26px }
-  .chat-compose .composer { border-radius: 20px; padding: 16px 10px 10px }
+  #workspace .composer textarea { font-size: 16px }
+  :is(.tool.more-options,.model-button,.effort-button,.folder-control,.queue-next) { height: 36px }
+  .send-button, .send-button.stop, .send-button:enabled:hover { width: 40px; height: 36px }
+  .chat-welcome .starters button { min-height: 36px }
+  .work-row { min-height: 48px }
   .model-menu, .chat-compose .model-menu, .model-menu.model-list, .model-menu.chat-menu, .model-menu.effort-list {
     position: fixed; inset: auto 8px max(8px,env(safe-area-inset-bottom));
     width: auto; max-height: min(78dvh,580px); animation: sheet-in var(--flow) var(--ease);
-    box-shadow: var(--shadow); padding: 8px; border-radius: 20px
+    box-shadow: var(--shadow); padding: 8px; border-radius: 14px
   }
   .sheet-shade {
     display: block; position: fixed; inset: 0; z-index: 34; background: #161a1745;
@@ -272,15 +268,11 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
 }
 @media (max-width: 370px) {
   .menu-tabs .logo { display: none }
-  .chat-welcome .starters button { font-size: 12px; gap: 5px }
-  .chat-welcome .starters svg { width: 15px }
   .chat-layout.empty .chat-welcome { padding-inline: 10px }
 }
 @keyframes sheet-in { from { transform: translateY(24px); opacity: .1 } }
 @media (max-height: 595px) {
   .chat-layout.empty .chat-welcome { padding-block: 18px }
-  .landscape { display: none }
-  .chat-welcome h2 { font-size: 31px; margin-bottom: 17px }
   .chat-welcome .composer-row { margin-top: 10px }
   .chat-welcome .starters { margin-top: 12px }
 }
@@ -297,38 +289,40 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
 
 /* Conversation, reading controls and live state */
 .chat-top {
-  position: relative; height: 59px; padding: 0 20px 0 26px; border-bottom: 1px solid var(--line-soft);
+  position: relative; height: var(--bar); padding: 0 12px 0 20px; gap: 10px; border-bottom: 1px solid var(--line);
   background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none;
 }
-.chat-title { min-width: 0; font-size: 15px; font-weight: 550; letter-spacing: -.02em }
+.chat-title { min-width: 0; font-size: 13.5px; font-weight: 600; letter-spacing: -.1px }
+.chat-where { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; max-width: 200px; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: 12px }
+.chat-actions { margin-left: auto }
 .chat-title-input { padding: 5px 8px; min-height: 34px; max-width: min(470px, 44vw) }
 .chat-actions { display: flex; flex-flow: row nowrap; align-items: center; gap: 5px }
-.chat-actions .tool { min-height: 34px; padding: 0 10px; font-size: 13px; color: var(--sub); border-radius: 10px; font-weight: 500 }
-.chat-actions .tool.icon-only { width: 36px; padding: 0; justify-content: center }
+.chat-actions .tool { min-height: 28px; height: 28px; padding: 0 9px; font-size: 12.5px; color: var(--sub); border-radius: 6px; font-weight: 500 }
+.chat-actions .tool.icon-only { width: 30px; padding: 0; justify-content: center }
 .chat-actions .tool.icon-only svg { width: 20px; height: 20px }
 .chat-actions .tool:hover, .chat-actions .tool.open { color: var(--text); background: var(--hover) }
 .chat-column { position: relative; min-width: 0 }
 .chat-messages { overscroll-behavior: contain; overflow-anchor: none; scrollbar-width: thin; outline-offset: -3px }
 .chat-messages:focus-visible { outline-color: color-mix(in srgb,var(--accent) 36%,transparent) }
-.chat-messages .thread { width: 100%; max-width: calc(var(--measure) + 48px); margin-inline: auto; padding: 36px 38px 16px }
-.msg { margin: 0 0 30px; min-width: 0 }
+.chat-messages .thread { width: 100%; max-width: calc(var(--measure) + 48px); margin-inline: auto; padding: 24px 24px 12px }
+.msg { margin: 0 0 22px; min-width: 0 }
 .msg:last-child { margin-bottom: 12px }
 .msg.enter, .jump-latest { animation: reveal-message var(--flow) var(--ease) }
 @keyframes reveal-message { from { opacity: .18; transform: translateY(5px) } }
 .msg.user .bubble {
-  max-width: min(84%,590px); font-size: 15.5px; line-height: 1.52; letter-spacing: -.005em;
-  background: var(--panel-2); border: 1px solid transparent; box-shadow: none; border-radius: 20px; padding: 11px 17px;
+  max-width: min(84%,590px); font-size: 14.5px; line-height: 1.5;
+  background: var(--panel-2); border: 1px solid transparent; box-shadow: none; border-radius: 10px; padding: 8px 13px;
 }
 .msg.user .bubble small { color: var(--sub); font-size: 12px; font-weight: 500 }
 .msg.user.queued .bubble { background: var(--bg); border: 1px dashed var(--edge); opacity: 1 }
 .queued-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 5px }
 .queued-actions button { padding: 2px 0; color: var(--accent); font-size: 13px }
 .msg.assistant small.answered-by {
-  display: flex; flex-flow: row nowrap; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; margin: 0 0 11px; color: var(--muted);
+  display: flex; flex-flow: row nowrap; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 550; margin: 0 0 7px; color: var(--sub);
 }
-.answered-by .logo { width: 19px; height: 19px }
+.answered-by .logo { width: 16px; height: 16px }
 #workspace .chat-content, .helper-text {
-  font-size: 16px; font-weight: 400; line-height: 1.66; color: var(--text); white-space: normal; min-width: 0; overflow-wrap: anywhere;
+  font-size: 14.5px; font-weight: 400; line-height: 1.6; color: var(--text); white-space: normal; min-width: 0; overflow-wrap: anywhere;
 }
 #workspace :is(.chat-content, .helper-text) :is(h3, h4, h5) {
   margin: 1.4em 0 .55em; font-weight: 630; letter-spacing: -.02em; line-height: 1.35; text-wrap: pretty;
@@ -350,32 +344,33 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
   font: .87em/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel-2); padding: 2px 5px; color: var(--text); border-radius: 5px;
 }
 #workspace .chat-code {
-  display: flex; flex-direction: column; align-items: stretch; padding: 0; gap: 0; margin: 15px 0; overflow: hidden;
-  border-radius: 14px; background: var(--rail); color: var(--text); border: 1px solid var(--line); white-space: normal;
+  display: flex; flex-direction: column; align-items: stretch; padding: 0; gap: 0; margin: 12px 0; overflow: hidden; position: relative;
+  border-radius: 8px; background: var(--rail); color: var(--text); border: 1px solid var(--line); white-space: normal;
 }
 #workspace .chat-code code {
-  font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; tab-size: 2; background: transparent; color: inherit;
-  padding: 13px 16px 16px; overflow: auto; overscroll-behavior-x: contain; border-radius: 0; border-top: 1px solid var(--line);
+  font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; tab-size: 2; background: transparent; color: inherit;
+  padding: 10px 14px 12px; overflow: auto; overscroll-behavior-x: contain; border-radius: 0; border-top: 1px solid var(--line);
 }
 .chat-code .copy-code, .msg.assistant .copy-msg {
   position: static; opacity: 1; padding: 6px 8px; margin: 10px 0 0 -7px; background: transparent; color: var(--muted); border-radius: 8px;
   font: 500 12.5px/1.4 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; width: fit-content;
   display: flex; align-items: center; gap: 7px;
 }
-.chat-code .copy-code { margin: 4px 5px; align-self: flex-end }
+.chat-code .copy-code { border: 0; margin: 2px 4px; padding: 4px 7px; align-self: flex-end; font-size: 12px }
+.chat-code[data-lang]::before { content: attr(data-lang); position: absolute; left: 14px; top: 7px; color: var(--muted); font: 500 11.5px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif }
 :is(.copy-code, .copy-msg)::before {
   content: ''; width: 9px; height: 10px; margin: 3px 2px 0 0; border: 1.25px solid currentColor; border-radius: 3px;
   box-shadow: 3px -3px 0 -1px var(--bg), 3px -3px 0 0 currentColor; flex: none;
 }
 .copy-code::before { box-shadow: 3px -3px 0 -1px var(--rail), 3px -3px 0 0 currentColor }
 .chat-code .copy-code:hover, .msg.assistant .copy-msg:hover { color: var(--text); background: var(--hover) }
-#workspace .md-table { max-width: 100%; width: 100%; overflow: auto; border: 1px solid var(--line); border-radius: 12px }
+#workspace .md-table { max-width: 100%; width: fit-content; min-width: min(100%,320px); overflow: auto; border: 1px solid var(--line); border-radius: 8px }
 #workspace .md-table table { width: 100%; border: none; border-collapse: collapse; font-size: .9em; line-height: 1.5 }
-#workspace .md-table :is(td,th) { font-size: inherit; padding: 10px 14px; border: none; border-bottom: 1px solid var(--line); text-align: left; color: var(--text); vertical-align: top; white-space: normal; min-width: 90px }
+#workspace .md-table :is(td,th) { font-size: inherit; padding: 6px 12px; border: none; border-bottom: 1px solid var(--line); text-align: left; color: var(--text); vertical-align: top; white-space: normal; min-width: 90px }
 #workspace .md-table th { font-weight: 600; background: var(--panel-2); text-transform: none; letter-spacing: normal }
 #workspace .md-table tr:last-child td { border: none }
 .jump-latest {
-  position: absolute; bottom: 12px; left: calc(50% - 18px); width: 36px; height: 36px; padding: 0; z-index: 3;
+  position: absolute; bottom: 12px; left: calc(50% - 15px); width: 30px; height: 30px; padding: 0; z-index: 3;
   display: grid; place-items: center; border-radius: 50%; box-shadow: var(--shadow); background: var(--panel); border: 1px solid var(--line); color: var(--sub);
 }
 .jump-latest:hover { background: var(--panel-2); transform: translateY(1px) }
@@ -383,7 +378,7 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
 
 
 /* Bounded activity cues. The label and latest tool step also work without motion. */
-.typing { display: inline-flex; align-items: center; gap: 10px; min-height: 30px; margin: 0; padding: 0; color: var(--muted); font-weight: 500; font-size: 15px }
+.typing { display: inline-flex; align-items: center; gap: 10px; min-height: 30px; margin: 0; padding: 0; color: var(--muted); font-weight: 500; font-size: 13.5px }
 .pulse { display: inline-flex; flex-direction: row; flex: none; align-items: center; justify-content: center; width: 21px; height: 20px; gap: 3px; color: var(--accent) }
 .pulse i { display: block; width: 3px; height: 12px; background: currentColor; border-radius: 4px; animation: pulse-live 1.3s ease-in-out infinite }
 .pulse i:nth-child(2) { height: 18px; animation-delay: -.98s }
@@ -418,7 +413,7 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
 .send-button[aria-busy=true]::after { content: ''; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; width: 14px; height: 14px; animation: sending .7s linear infinite }
 @keyframes sending { to { transform: rotate(360deg) } }
 #workspace :where(.chat-error, .chat-changes, .agent-ask:not(.done), .stopped-note) {
-  margin: 14px 0; padding: 14px 16px; font-size: 14px; border-radius: 15px; background: var(--panel); color: var(--text);
+  margin: 10px 0; padding: 11px 13px; font-size: 13px; border-radius: 8px; background: var(--panel); color: var(--text);
   border: 1px solid var(--line); box-shadow: none; overflow-wrap: anywhere; line-height: 1.55;
 }
 #workspace .chat-error { color: var(--red); background: var(--red-soft); border-color: transparent }
@@ -427,7 +422,7 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
 #workspace .agent-ask .chat-code { max-height: none; background: var(--panel) }
 #workspace .agent-ask .chat-code code { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 175px; border: none }
 .changes-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 12px }
-.changes-actions button { flex: 0 1 auto; border-radius: 10px; white-space: normal; font-weight: 500; font-size: 13px; padding: 8px 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); min-height: 36px }
+.changes-actions button { flex: 0 1 auto; border-radius: 6px; white-space: normal; font-weight: 500; font-size: 12.5px; padding: 5px 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); min-height: 30px }
 .changes-actions button.primary { color: var(--inverse); background: var(--solid); border-color: transparent }
 .changes-actions button:enabled:hover { border-color: var(--muted) }
 .changes-actions [data-answer=all] { color: var(--amber) }
@@ -435,10 +430,10 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
 .chat-layout.two .chat-column > .column-head .model-controls { max-width: 100% }
 .chat-layout.two .thread { padding: 18px 24px 12px }
 @media (max-width: 880px) {
-  .chat-top { height: 50px; padding: 0 12px 0 18px }
-  .chat-messages .thread { padding: 24px 20px 12px }
-  .msg.user .bubble { max-width: 92%; font-size: 15px; padding: 10px 15px }
-  .msg { margin-bottom: 25px }
+  .chat-top { height: 44px; padding: 0 8px 0 16px }
+  .chat-messages .thread { padding: 18px 16px 12px }
+  .msg.user .bubble { max-width: 92%; font-size: 15px }
+  .msg { margin-bottom: 20px }
   .chat-layout.two .chat-columns { grid-auto-flow: row; grid-auto-rows: minmax(0,1fr) }
   .chat-layout.two .chat-column + .chat-column { border: none; border-top: 1px solid var(--line) }
   .chat-layout.two .chat-column > .column-head { padding: 3px 9px 0 }
@@ -451,17 +446,16 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
   .chat-top { gap: 4px }
   .changes-actions button { flex: 1 1 auto; min-height: 40px }
   .changes-actions [data-answer=all] { order: 1; flex-basis: 100% }
-  #workspace .chat-content { font-size: 15.75px }
+  #workspace .chat-content { font-size: 15.5px }
+  .chat-where { display: none }
   .chat-actions { gap: 1px }
   #workspace .chat-code code { font-size: 12.5px; padding: 10px 12px }
 }
 
 /* Both recipients can be set before the first message. */
-.compare-welcome .landscape { width: min(352px,76%) }
-.compare-welcome h2 { margin-bottom: 24px }
 .compare-models {
-  display: flex; align-items: center; width: min(100%,726px); margin: 0 0 12px;
-  padding: 7px; border-radius: 18px; background: var(--panel-2);
+  display: flex; align-items: center; margin: 0 0 8px;
+  padding: 4px; border-radius: 10px; background: var(--panel-2);
   flex-flow: row nowrap; container-type: inline-size;
 }
 .compare-models > [role=group] { flex: 1; display: flex; justify-content: center; min-width: 0; padding: 2px 8px }
@@ -472,9 +466,6 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
   .compare-models { flex-flow: column nowrap; align-items: stretch }
   .compare-models > [role=group] { flex: none; padding: 5px }
   .compare-models > [role=group] + [role=group] { border-left: 0; border-top: 1px solid var(--line) }
-}
-@media (max-height: 625px) {
-  .compare-welcome .landscape { display: none }
 }
 
 
@@ -488,13 +479,13 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
 .msg-tools .copy-msg { margin-top: 6px !important }
 :is(.msg:hover, .msg:focus-within) .msg-tools button { opacity: 1 }
 .msg-tools button:enabled:hover { background: var(--hover); color: var(--text) }
-.msg.user .msg-tools { justify-content: flex-end }
+.msg.user .msg-tools { justify-content: flex-end; order: -1; margin-right: 8px }
 .msg.user .msg-tools button { margin-top: 0 }
 @media (hover: none) { .msg-tools button { opacity: 1 } }
 .msg.user:has(#rewrite) .bubble { width: min(100%, 640px); max-width: 100%; background: var(--panel); border-color: var(--edge) }
 #workspace #rewrite { display: block; width: 100%; min-height: 60px; padding: 0; margin: 0 0 8px; border: 0; background: transparent; color: var(--text); font: inherit; resize: none; box-shadow: none; outline: 0 }
-.todo-bar { width: min(100% - 48px, var(--measure, 760px)); margin: 0 auto 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); font-size: 13px }
-.todo-bar summary { display: flex; gap: 10px; align-items: baseline; padding: 9px 14px; cursor: pointer; color: var(--sub); list-style: none }
+.todo-bar { width: min(100% - 48px, var(--measure, 760px)); margin: 0 auto 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 12.5px }
+.todo-bar summary { display: flex; gap: 10px; align-items: baseline; padding: 7px 12px; cursor: pointer; color: var(--sub); list-style: none }
 .todo-bar summary::-webkit-details-marker { display: none }
 .todo-bar summary b { flex: none; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums }
 .todo-bar summary span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -514,20 +505,26 @@ body[data-page=chat] #workspace { display: block; height: calc(100dvh - var(--to
 .tok-c { color: var(--muted); font-style: italic } .tok-k { color: var(--tok-k) } .tok-s { color: var(--tok-s) } .tok-n { color: var(--tok-n) } .tok-f { color: var(--tok-f) }
 .formula { overflow: auto hidden; padding: 6px 0; margin: 12px 0 }
 .chat-content math { font-size: 1.08em }
-.diagram-box { margin: 16px 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); overflow: hidden }
+.diagram-box { margin: 12px 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden }
 .diagram-view { overflow: auto; padding: 16px; text-align: center }
 .diagram-box details { border-top: 1px solid var(--line); padding: 8px 14px; font-size: 12.5px; color: var(--muted) }
-.diagram-box summary { cursor: pointer; color: var(--muted) }
+#workspace .diagram-box details { margin: 0; padding: 7px 14px }
+.diagram-box summary { margin: 0; padding: 0; cursor: pointer; color: var(--muted) }
 .diagram { max-width: max(100%, 420px); height: auto; font: 13px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif }
 .diagram text { fill: var(--text) } .diagram .d-small { font-size: 12px; fill: var(--sub) } .diagram .d-title { font-weight: 600; font-size: 14px }
 .d-box { fill: var(--panel-2); stroke: var(--edge); stroke-width: 1.2 } .d-group { fill: none; stroke: var(--line); stroke-width: 1.2 } .d-note { fill: var(--wash); stroke: none }
 .d-line { fill: none; stroke: var(--sub); stroke-width: 1.3 } .d-line.thick { stroke-width: 2.6 } .d-line.dotted { stroke-dasharray: 4 4 } .d-head { fill: var(--sub) } .d-label { fill: var(--panel) }
 .d-life, .d-grid { stroke: var(--line); stroke-width: 1; fill: none } .d-slice { stroke: var(--panel); stroke-width: 1.5 } .d-plot { fill: none; stroke-width: 2 }
 .d-c0 { fill: var(--d0) } .d-s0 { stroke: var(--d0) } .d-c1 { fill: var(--d1) } .d-s1 { stroke: var(--d1) } .d-c2 { fill: var(--d2) } .d-s2 { stroke: var(--d2) } .d-c3 { fill: var(--d3) } .d-s3 { stroke: var(--d3) } .d-c4 { fill: var(--d4) } .d-s4 { stroke: var(--d4) } .d-c5 { fill: var(--d5) } .d-s5 { stroke: var(--d5) } .d-c6 { fill: var(--d6) } .d-s6 { stroke: var(--d6) } .d-c7 { fill: var(--d7) } .d-s7 { stroke: var(--d7) }
-:root[data-text=small] #workspace .chat-content, :root[data-text=small] .msg.user .bubble { font-size: 14px }
-:root[data-text=large] #workspace .chat-content, :root[data-text=large] .msg.user .bubble { font-size: 17.5px }
-:root[data-text=larger] #workspace .chat-content, :root[data-text=larger] .msg.user .bubble { font-size: 20px }
+:root[data-text=small] #workspace .chat-content, :root[data-text=small] .msg.user .bubble { font-size: 13px }
+:root[data-text=large] #workspace .chat-content, :root[data-text=large] .msg.user .bubble { font-size: 16.5px }
+:root[data-text=larger] #workspace .chat-content, :root[data-text=larger] .msg.user .bubble { font-size: 19px }
 :root[data-font=serif] #workspace .chat-content { font-family: ui-serif, 'New York', Georgia, serif }
 :root[data-font=rounded] #workspace .chat-content { font-family: ui-rounded, 'SF Pro Rounded', -apple-system, sans-serif }
 body.preview-wide #preview-pane { width: 100%; border-left: 0 }
 body.preview-wide.previewing[data-page=chat] #workspace { visibility: hidden }
+
+/* Suggested changes, in the page's own light or dark colours. */
+#workspace .chat-changes pre.diff, dialog pre.diff { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px }
+:is(.chat-changes,dialog,#workspace) pre.diff .diff-added { background: var(--green-soft); color: var(--green) }
+:is(.chat-changes,dialog,#workspace) pre.diff .diff-removed { background: var(--red-soft); color: var(--red) }

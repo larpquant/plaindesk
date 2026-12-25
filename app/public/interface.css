@@ -5,85 +5,84 @@
 @import url("mac.css") layer(base);
 @import url("simple.css") layer(base);
 
+/* Neutral greys and one working colour. Red, amber and green only say that something is wrong, waits for you, or is done.
+   Lines divide the page; shadows are for what floats above it (menus and dialogs). */
 :root {
   color-scheme: light;
-  --bg: #fdfdfb;
+  --bg: #fff;
   --canvas: var(--bg);
-  --rail: #f5f5f2;
+  --rail: #f5f6f8;
   --panel: #fff;
-  --panel-2: #f3f3f0;
-  --line: #e3e3de;
-  --line-soft: #ecece7;
-  --edge: #d7d8d3;
-  --hover: #1c231d0b;
-  --press: #1c231d12;
-  --text: #232522;
-  --sub: #464a45;
-  --muted: #6b6e67;
-  --faint: #777a73;
-  --solid: #252824;
+  --panel-2: #f0f2f5;
+  --line: #dfe2e8;
+  --line-soft: #e9ebf0;
+  --edge: #c8ccd6;
+  --hover: #131a2a0c;
+  --press: #131a2a16;
+  --text: #14171f;
+  --sub: #3f4451;
+  --muted: #626878;
+  --faint: #686e7e;
+  --solid: #2457e6;
   --inverse: #fff;
-  --accent: #3c655f;
-  --wash: #e6efe9;
+  --accent: #2153dd;
+  --wash: #e8eefe;
   --blue: var(--accent);
   --blue-soft: var(--wash);
-  --sun: #da693c;
-  --green: #237151;
-  --green-soft: #e6f2ea;
-  --amber: #935017;
-  --amber-soft: #fcf1df;
-  --red: #ae3d39;
-  --red-soft: #fcecea;
-  --shadow: 0 10px 36px #25261812, 0 3px 8px #25261809, 0 0 0 1px #2526180b;
-  --lift: 0 2px 4px #25261805, 0 8px 30px #25261809;
+  --green: #13714a;
+  --green-soft: #e4f3eb;
+  --amber: #8f4d00;
+  --amber-soft: #fdf0d9;
+  --red: #bd2b2b;
+  --red-soft: #fdeaea;
+  --shadow: 0 12px 32px #10162426, 0 2px 6px #10162414;
+  --lift: none;
   --ease: cubic-bezier(.2,.78,.24,1);
-  --fast: 140ms;
-  --flow: 240ms;
-  --rail-size: clamp(240px, 18vw, 276px);
-  --display: Georgia, 'Times New Roman', serif;
+  --fast: 100ms;
+  --flow: 180ms;
+  --rail-size: 252px;
+  --bar: 48px;
+  --display: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --top-offset: 0px;
-  font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   background: var(--bg);
   color: var(--text);
-  text-rendering: optimizeLegibility;
-  accent-color: var(--accent);
+  accent-color: var(--solid);
   -webkit-tap-highlight-color: transparent;
 }
 :root[data-palette="dark"] {
   color-scheme: dark;
-  --bg: #1b1d1c;
-  --rail: #151716;
-  --panel: #242625;
-  --panel-2: #2b2e2c;
-  --line: #393c39;
-  --line-soft: #303330;
-  --edge: #494d49;
-  --hover: #eff5ed0e;
-  --press: #eff5ed18;
-  --text: #f2f2ef;
-  --sub: #cfd2cc;
-  --muted: #a6aaa4;
-  --faint: #989d95;
-  --solid: #e9ebe7;
-  --inverse: #20221f;
-  --accent: #9ccabb;
-  --wash: #2d403a;
-  --sun: #fb996b;
-  --green: #96dcb1;
-  --green-soft: #263f32;
-  --amber: #f5c586;
-  --amber-soft: #413424;
-  --red: #fcaaa2;
-  --red-soft: #482d2c;
-  --shadow: 0 12px 38px #0005, 0 3px 8px #0002, 0 0 0 1px #ffffff10;
-  --lift: 0 4px 26px #0002;
+  --bg: #15171c;
+  --rail: #0f1115;
+  --panel: #1b1e25;
+  --panel-2: #242831;
+  --line: #2b2f39;
+  --line-soft: #22262e;
+  --edge: #414755;
+  --hover: #e4eaff0d;
+  --press: #e4eaff1a;
+  --text: #e6e8ed;
+  --sub: #bfc3cd;
+  --muted: #979dab;
+  --faint: #8a909e;
+  --solid: #2f62ec;
+  --inverse: #fff;
+  --accent: #86a9ff;
+  --wash: #1e2b4d;
+  --green: #7fd3a4;
+  --green-soft: #1b3428;
+  --amber: #f0b965;
+  --amber-soft: #3a2c16;
+  --red: #ff9a94;
+  --red-soft: #40211f;
+  --shadow: 0 16px 40px #0009, 0 2px 8px #0006;
 }
-:root[data-accent=blue] { --accent:#345987; --wash:#e6eef9 }
-:root[data-accent=plum] { --accent:#76466e; --wash:#f4eaf2 }
-:root[data-accent=earth] { --accent:#79492e; --wash:#f7ece3 }
-:root[data-palette=dark][data-accent=blue] { --accent:#accaf4; --wash:#27394d }
-:root[data-palette=dark][data-accent=plum] { --accent:#e7b8dc; --wash:#463141 }
-:root[data-palette=dark][data-accent=earth] { --accent:#eac4ad; --wash:#47372c }
+:root[data-accent=green] { --accent:#17694c; --solid:#1a7354; --wash:#e3f2eb }
+:root[data-accent=plum] { --accent:#7a3b75; --solid:#84417f; --wash:#f6eaf4 }
+:root[data-accent=earth] { --accent:#85492a; --solid:#8f5030; --wash:#f8ede5 }
+:root[data-palette=dark][data-accent=green] { --accent:#86d0b0; --solid:#237a5b; --wash:#1b372c }
+:root[data-palette=dark][data-accent=plum] { --accent:#e2addb; --solid:#8f4a89; --wash:#3b2538 }
+:root[data-palette=dark][data-accent=earth] { --accent:#ecb999; --solid:#9a5836; --wash:#3d2a1f }
 [hidden] { display: none !important }
 ::selection { background: color-mix(in srgb, var(--accent) 23%, transparent) }
 body, main, .wrap { color: var(--text); background: var(--bg) }
@@ -94,15 +93,19 @@ svg { flex: none }
 button, a, input, textarea, select, summary { transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease), transform var(--fast) var(--ease) }
 button, a, summary, select { touch-action: manipulation }
 button:disabled { cursor: default }
-button:enabled:active, a:active { transform: scale(.977) }
 button:focus-visible, a:focus-visible, summary:focus-visible, :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 a:hover, button:enabled:hover { color: var(--text) }
 input, select, textarea, #workspace #prompt {
-  background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; min-width: 0;
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; min-width: 0;
+}
+/* One arrow for every choice list, in both themes. */
+select {
+  -webkit-appearance: none; appearance: none; padding-right: 28px !important; text-overflow: ellipsis;
+  background-image: url(chevron.svg) !important; background-repeat: no-repeat !important; background-position: calc(100% - 9px) 50% !important; background-size: 12px !important;
 }
 input:focus, select:focus, textarea:focus, #workspace #prompt:focus {
-  border-color: color-mix(in srgb, var(--accent) 62%, var(--line));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); outline: 0;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent); outline: 0;
 }
 input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1 }
 input:is([type=checkbox],[type=radio]) { flex: none; cursor: pointer }
@@ -121,76 +124,87 @@ kbd { background: var(--panel); color: var(--muted); font-family: inherit; font-
 /* Navigation stays put as the conversation and longer tools scroll independently. */
 aside {
   position: sticky; top: 0; align-self: start; z-index: 8; display: flex; flex-direction: column;
-  width: 100%; height: 100dvh; min-width: 0; gap: 0; padding: 0 13px; overflow: hidden;
-  background: var(--rail); border: 0; border-right: 1px solid var(--line-soft);
+  width: 100%; height: 100dvh; min-width: 0; gap: 0; padding: 0 8px; overflow: hidden;
+  background: var(--rail); border: 0; border-right: 1px solid var(--line);
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 .brand-row, .side-foot { display: flex; align-items: center; justify-content: space-between; flex: none }
-.brand-row { gap: 6px; padding: 0 3px 0 8px; height: 74px }
-.brand, .brand:hover { display: flex; color: var(--text); padding: 0; gap: 10px; height: auto; font-size: 16px; font-weight: 650; letter-spacing: -.42px; white-space: nowrap }
-.brand img { border-radius: 8px }
+.brand-row { gap: 6px; padding: 0 0 0 8px; height: var(--bar) }
+.brand, .brand:hover { display: flex; color: var(--text); padding: 0; gap: 8px; height: auto; font-size: 13.5px; font-weight: 650; letter-spacing: -.1px; white-space: nowrap }
+.brand img { border-radius: 5px; width: 20px; height: 20px }
 #sidebar-toggle, #side-keys, #history-toggle {
-  display: inline-flex; justify-content: center; align-items: center; height: 34px; width: 34px; border-radius: 9px; color: var(--muted)
+  display: inline-flex; justify-content: center; align-items: center; height: 30px; width: 30px; border-radius: 6px; color: var(--muted)
 }
-#history-toggle { display: none }
-#navigation { display: flex; min-height: 0; min-width: 0; flex: 1; flex-direction: column; gap: 2px; margin: 0; overflow: visible }
-nav a, #search, #history-toggle { flex: none; margin: 0; display: flex; align-items: center; gap: 11px; height: 39px;
-  padding: 0 12px; border-radius: 10px; color: var(--sub); background: transparent; font-size: 14px;
+#sidebar-toggle svg, #side-keys svg { width: 16px; height: 16px }
+#navigation { display: flex; min-height: 0; min-width: 0; flex: 1; flex-direction: column; gap: 1px; margin: 0; overflow: visible }
+nav a, #search, #history-toggle { flex: none; margin: 0; display: flex; align-items: center; gap: 9px; height: 30px;
+  padding: 0 8px; border-radius: 6px; color: var(--sub); background: transparent; font-size: 13px;
   font-weight: 500; line-height: 1.3; white-space: nowrap; border: 0; width: 100%; text-align: left; box-shadow: none }
-nav a svg, #search svg, #history-toggle svg { color: currentColor; width: 18px; height: 18px }
+nav a svg, #search svg, #history-toggle svg { display: block; color: var(--muted); width: 16px; height: 16px }
 #history-toggle { display: none }
-#search kbd { margin-left: auto; letter-spacing: .2px; border: none; padding: 0; background: none; font: 12px -apple-system, sans-serif }
+nav kbd { margin-left: auto; letter-spacing: .3px; border: none; padding: 0; background: none; color: var(--faint); font: 11px -apple-system, sans-serif }
 nav a:hover, #search:hover, #side-keys:hover, #history-toggle:hover, #sidebar-toggle:hover, .recent:hover, .archived-toggle:hover { color: var(--text); background: var(--hover) }
-nav a.active, nav a.active:hover, .recent.selected, #history-toggle[aria-expanded=true] { background: var(--press); color: var(--text); font-weight: 500 }
-nav .new-chat, nav .new-chat.active {
-  margin-bottom: 6px; padding: 0 11px; color: var(--text); background: var(--panel);
-  border: 1px solid var(--line); box-shadow: 0 1px 3px #1c231d09; font-weight: 550
-}
-nav .new-chat:hover, nav .new-chat.active:hover { background: var(--panel); border-color: var(--edge); box-shadow: 0 2px 6px #1c231d0f }
-#recents { display: flex; flex: 1; flex-direction: column; min-height: 0; margin: 17px 0 0; gap: 0; position: static; width: 100%; overflow: hidden }
+nav a.active, nav a.active:hover, .recent.selected, .recent.selected:hover, #history-toggle[aria-expanded=true] { background: var(--press); color: var(--text); font-weight: 500 }
+nav a.active svg { color: var(--accent) }
+nav a.active kbd { color: var(--muted) }
+/* In a chat, the chat itself is what is marked. */
+body[data-page=chat]:has(.chat-top) nav .new-chat.active:not(:hover) { background: none }
+nav .new-chat svg { color: var(--accent) }
+nav a[data-count]::after { background: var(--amber-soft); color: var(--amber); font: 600 11px/17px -apple-system, sans-serif; border-radius: 5px }
+#recents { display: flex; flex: 1; flex-direction: column; min-height: 0; margin: 10px -8px 0; padding: 8px 8px 0; gap: 0; position: static; width: auto; overflow: hidden; border-top: 1px solid var(--line) }
 .recents-list { flex: 1; overflow: auto; margin: 0; padding: 0 0 9px; min-width: 0; overscroll-behavior: contain }
-.nav-label { display: block; margin: 23px 12px 7px; color: var(--muted); font-weight: 550; font-size: 12px; line-height: 1.5; letter-spacing: .05px; text-transform: none }
-.nav-label:first-child { margin-top: 8px }
+.nav-label { display: block; margin: 14px 8px 4px; color: var(--muted); font-weight: 550; font-size: 11px; line-height: 1.5; letter-spacing: .05px; text-transform: none }
+.nav-label:first-child { margin-top: 4px }
 .recent, .archived-toggle {
-  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 36px; padding: 7px 11px;
-  font-size: 13.5px; color: var(--sub); text-align: left; line-height: 1.4; border-radius: 9px; font-weight: 400
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 29px; padding: 4px 8px;
+  font-size: 13px; color: var(--sub); text-align: left; line-height: 1.4; border-radius: 6px; font-weight: 400
 }
+.recent .logo { width: 14px; height: 14px; margin: 0; flex: none }
 .recent span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .recent small { margin: 0; font-size: 11px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums }
 .recent:is(.selected,:hover) small:not(.state) { color: var(--sub) }
-.recent small.state { color: var(--accent) }
+.needs { color: var(--amber) !important } .failed:is(small,span) { color: var(--red) !important } .busy { color: var(--accent) !important }
+.recent .state { font-weight: 500 }
 .recent.archived, .archived-toggle { color: var(--muted) }
 .archived-toggle { margin-top: 12px }
 .archived-toggle svg { width: 14px; transition: transform var(--flow) var(--ease) }
 .archived-toggle[aria-expanded=true] svg { transform: rotate(90deg) }
-.recent-empty { padding: 0 12px; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55 }
-.recent-search { flex: none; display: flex; gap: 7px; align-items: center; padding: 0 10px; margin: 1px 1px 8px; height: 34px; color: var(--muted); border: 1px solid var(--line); border-radius: 9px }
-.recent-search:focus-within { background: var(--panel); border-color: var(--accent) }
-.recent-search input { height: 100%; font-size: 13px; color: var(--text); padding: 0; margin: 0; outline: 0; border: 0; min-width: 0 }
+.recent-empty { padding: 0 8px; margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.55 }
+.recent-search { flex: none; display: flex; gap: 7px; align-items: center; padding: 0 8px; margin: 0 0 4px; height: 28px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 6px }
+.recent-search:focus-within { border-color: var(--accent) }
+.recent-search input, .recent-search input:focus { height: 100%; font-size: 12.5px; color: var(--text); padding: 0; margin: 0; outline: 0; border: 0; min-width: 0; background: none; box-shadow: none }
 .recent:focus-visible, .archived-toggle:focus-visible { outline-offset: -2px }
-.side-foot { padding: 12px 1px max(15px,env(safe-area-inset-bottom)); border-top: 1px solid var(--line); gap: 8px; margin-top: auto }
+.side-foot { padding: 7px 8px max(7px,env(safe-area-inset-bottom)); margin: auto -8px 0; border-top: 1px solid var(--line); gap: 4px }
 .side-foot a { flex: 1 }
+/* The Mac app: the page runs up under the window's title bar, which keeps the first strip for itself. */
+:root[data-mac] { --top-offset: 28px }
+[data-mac] aside { padding-top: 24px }
+[data-mac] main { padding-top: 28px }
 @media (min-width:881px) {
-  :root[data-rail] { --rail-size: 68px }
-  [data-rail] aside { padding: 0 10px }
-  [data-rail] .brand, [data-rail] #recents, [data-rail] nav span, [data-rail] #search kbd { display: none }
+  [data-mac] main::before { content: ''; position: fixed; top: 0; left: var(--rail-size); right: 0; height: 28px; background: var(--bg); z-index: 7 }
+  [data-mac] :is(#preview-pane,.side-pane) { top: 28px }
+  :root[data-rail] { --rail-size: 52px }
+  :root[data-rail][data-mac] { --rail-size: 78px }
+  [data-rail] .brand, [data-rail] #recents, [data-rail] nav span, [data-rail] nav kbd { display: none }
+  [data-rail] nav a[data-count]::after { display: none }
   [data-rail] .side-foot { flex-direction: column; align-items: center }
   [data-rail] .brand-row, [data-rail] nav a, [data-rail] #search { padding: 0; justify-content: center }
-  [data-rail] nav a, [data-rail] #search { height: 42px; flex: none }
-  [data-rail] #sidebar-toggle { width: 100%; height: 42px }
+  [data-rail] nav a, [data-rail] #search { height: 34px; flex: none }
+  [data-rail] #sidebar-toggle { width: 100%; height: 34px }
 }
 @media (max-width:880px) {
-  :root { --top-offset: calc(58px + env(safe-area-inset-top, 0px)) }
+  :root { --top-offset: calc(50px + env(safe-area-inset-top, 0px)) }
   body { display: block }
   aside { flex-direction: row; justify-content: space-between; align-items: center; gap: 12px; height: var(--top-offset);
     padding: env(safe-area-inset-top,0px) 14px 0; overflow: visible; border: 0; border-bottom: 1px solid var(--line-soft); background: var(--bg) }
   .brand-row, .side-foot { flex-direction: row; height: auto; padding: 0; margin: 0; border: 0 }
-  #sidebar-toggle, #side-keys, #search kbd { display: none }
+  :root[data-mac] { --top-offset: calc(50px + 28px) }
+  [data-mac] aside { padding-top: 28px }
+  [data-mac] main { padding-top: 0 }
+  #sidebar-toggle, #side-keys, nav kbd { display: none }
   #navigation { flex-direction: row; align-items: center; justify-content: flex-end; gap: 4px }
   nav a, #search, #history-toggle, .side-foot a { width: auto; height: 40px; flex: none; padding: 0 10px; justify-content: center; gap: 7px; font-size: 13px }
   #history-toggle { display: flex }
-  nav .new-chat, nav .new-chat.active, nav .new-chat:hover, nav .new-chat.active:hover { margin: 0; box-shadow: none; border: 0; background: none; padding: 0 10px }
-  nav .new-chat:active, nav .new-chat:hover { background: var(--hover) }
   #search { order: 1 }
   #search span { display: none }
   #history-toggle { order: 2 }
@@ -198,7 +212,7 @@ nav .new-chat:hover, nav .new-chat.active:hover { background: var(--panel); bord
   #recents { display: none }
   body.history-open #recents { display: flex; position: fixed; inset: calc(var(--top-offset) + 5px) 10px auto auto;
     width: min(335px,calc(100% - 20px)); height: min(490px, 75dvh); padding: 10px; margin: 0; animation: appear var(--flow) var(--ease);
-    background: var(--panel); border: 1px solid var(--line-soft); border-radius: 17px; box-shadow: var(--shadow) }
+    background: var(--panel); border: 1px solid var(--line-soft); border-radius: 10px; box-shadow: var(--shadow) }
   .recent { min-height: 42px; font-size: 14px }
   .recent-search { height: 40px }
   .recent-search input { font-size: 16px }
@@ -220,9 +234,8 @@ nav .new-chat:hover, nav .new-chat.active:hover { background: var(--panel); bord
   :root { --top-offset: 46px }
 }
 
-nav a svg { display: block }
 @media (max-width:480px) {
-  nav a, nav .new-chat, nav .new-chat.active, nav .new-chat.active:hover, #search, #history-toggle, .side-foot a { padding: 0 7px; gap: 6px }
+  nav a, #search, #history-toggle, .side-foot a { padding: 0 7px; gap: 6px }
   #navigation { justify-content: space-between }
 }
 @media (max-width:370px) {

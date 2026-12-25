@@ -111,7 +111,7 @@ let interval=15
 try{const saved=Number(localStorage.getItem('poll') ?? 15); if([0,15,30,60].includes(saved))interval=saved}catch{}
 for(const a of document.querySelectorAll('nav a[data-route]')){
   const k=a.dataset.route
-  a.innerHTML=icon(k==='Project mode'?'Projects':k)+'<span>'+(k==='Chat'?'New chat':esc(title(k)))+'</span>'
+  a.innerHTML=icon(k==='Project mode'?'Projects':k)+'<span>'+(k==='Chat'?'New chat':esc(title(k)))+'</span>'+(k==='Chat'?'<kbd aria-hidden="true">⇧ ⌘ O</kbd>':'')
 }
 $('#search').innerHTML=icon('search')+'<span>Search</span><kbd>⌘ K</kbd>'
 $('#side-keys').innerHTML=icon('keys')
@@ -165,7 +165,7 @@ function navigate() {
   const up=parent(page), back=$('#back')
   back.hidden=up===page
   back.href=slug(up)
-  back.textContent='‹ '+title(up)
+  back.textContent=title(up)
   // Pages without live numbers do not need the clock and the refresh button.
   document.body.toggleAttribute('data-calm',[...menu,'Tasks','Memory'].includes(page))
   document.body.dataset.page=slug(page).slice(1)
@@ -258,6 +258,17 @@ function table(rows,home){
   <tbody>${rows.map(s=>`<tr data-session="${esc(s.id)}"><td class="${noteFor(s.id)?'has-note':''}"><button>${icon('Projects')}${esc(s.project)}</button></td><td><span>${logo(s.agent)}${names[s.agent]}</span></td><td>${esc(s.model||'—')}</td><td>${count(s.tokens)}</td><td>${date(s.updated)}</td><td>${icon('right')}</td></tr>`).join('')}</tbody></table></div>
   ${rows.length?'':'<p>No sessions found. Try a different search or start working with an agent.</p>'}</section>`
 }
+// Settings: marks the part you are looking at in the list beside it.
+let partHeld=0
+function markPart(picked){
+  const list=[...document.querySelectorAll('.settings-nav button')]
+  if(!list.length||(!picked&&Date.now()<partHeld))return
+  const end=innerHeight+scrollY>=document.documentElement.scrollHeight-2 && scrollY>0
+  const parts=list.map(b=>[b,$('#'+b.dataset.part).getBoundingClientRect().top]).sort((a,b)=>a[1]-b[1])
+  const now=picked?.dataset?[picked]:scrollY<=0?parts[0]:end?parts.at(-1):parts.findLast(([,top])=>top<140)||parts[0]
+  list.forEach(b=>b===now[0]?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current'))
+}
+addEventListener('scroll',()=>markPart(),{passive:true})
 let sharing=[], sharedModels=''
 function drawSettings(){
   const failed=!snapshot && overview===null
@@ -271,12 +282,18 @@ function drawSettings(){
     $('#show-keys').onclick=showShortcuts
     for(const key of ['accent','width','text','font']){
       const choice=$('#'+key+'-choice')
-      choice.value=rootElement.dataset[key]
-      choice.onchange=()=>{
-        rootElement.dataset[key]=choice.value
-        storePreference('plaindesk:'+key,choice.value)
+      choice.querySelector('[value="'+rootElement.dataset[key]+'"]').checked=true
+      choice.onchange=e=>{
+        rootElement.dataset[key]=e.target.value
+        storePreference('plaindesk:'+key,e.target.value)
       }
     }
+    document.querySelectorAll('.settings-nav button').forEach(b=>b.onclick=()=>{
+      const part=$('#'+b.dataset.part), fold=part.querySelector(':scope>details')
+      if(fold)fold.open=true
+      markPart(b); partHeld=Date.now()+900 // the last parts cannot reach the top, so the click decides
+      part.scrollIntoView({block:'start',behavior:rootElement.hasAttribute('data-quiet')||matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+    })
     document.querySelector('#theme input[value="'+rootElement.dataset.theme+'"]').checked=true
     $('#theme').onchange=e=>{
       if(e.target.name!=='theme')return
@@ -290,6 +307,7 @@ function drawSettings(){
   else $('#your-ais').innerHTML=aiSection(snapshot,esc,failed)
   if($('#your-ais .badge.green'))$('#settings-page').prepend($('.preferences'))
   else $('#settings-page').prepend($('#your-ais'))
+  markPart()
   const retry=$('#retry-setup')
   if(retry)retry.onclick=async()=>{retry.disabled=true;retry.textContent='Checking…';await loadOverview();retry.disabled=false;retry.textContent='Try again'}
   $('#settings-page').dataset.key=key

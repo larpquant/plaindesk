@@ -16,10 +16,10 @@ test('display preferences restore before paint and ignore unsupported values', (
     });
     return dataset;
   };
-  for (const accent of ['plum', 'earth', 'blue']) {
+  for (const accent of ['plum', 'earth', 'green']) {
     for (const width of ['wide', 'narrow']) {
       assert.deepEqual(load(accent, width, true), { accent, width, text: 'standard', font: 'system', theme: 'system', palette: 'dark' });
     }
   }
-  assert.deepEqual(load('other', '5000', false), { accent: 'green', width: 'standard', text: 'standard', font: 'system', theme: 'system', palette: 'light' });
+  assert.deepEqual(load('other', '5000', false), { accent: 'blue', width: 'standard', text: 'standard', font: 'system', theme: 'system', palette: 'light' });
 });

@@ -10,11 +10,13 @@
   const theme = read('plaindesk:theme')
   root.dataset.theme = ['light', 'dark'].includes(theme) ? theme : 'system'
   const accent = read('plaindesk:accent'), width = read('plaindesk:width')
-  root.dataset.accent = ['blue', 'plum', 'earth'].includes(accent) ? accent : 'green'
+  root.dataset.accent = ['green', 'plum', 'earth'].includes(accent) ? accent : 'blue'
   root.dataset.width = ['narrow', 'wide'].includes(width) ? width : 'standard'
   const size = read('plaindesk:text'), font = read('plaindesk:font')
   root.dataset.text = ['small', 'large', 'larger'].includes(size) ? size : 'standard'
   root.dataset.font = ['serif', 'rounded'].includes(font) ? font : 'system'
+  // The Mac app draws the page under its title bar and says so in its name.
+  root.toggleAttribute('data-mac', typeof navigator === 'object' && navigator.userAgent.includes('PlaindeskMac'))
   root.toggleAttribute('data-rail', read('plaindesk:rail') === 'true')
   root.toggleAttribute('data-quiet', read('plaindesk:quiet') === 'true')
   apply()

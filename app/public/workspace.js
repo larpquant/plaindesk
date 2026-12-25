@@ -224,7 +224,7 @@ async function previewRepository(d){
   }catch(err){panel.textContent=err.message}
 }
 function pageHelpers(){
-  return {esc:ui.esc,sync,latest:()=>state,openTask,renderLogs,startProject(values){if(prefillProject(values)!==false)location.hash='project-mode'}}
+  return {pickTask:selectTask,esc:ui.esc,sync,latest:()=>state,openTask,renderLogs,startProject(values){if(prefillProject(values)!==false)location.hash='project-mode'}}
 }
 function draw(){
   const {esc}=ui

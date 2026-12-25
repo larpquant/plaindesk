@@ -103,7 +103,7 @@ test('a reply shows real lists, and copying it gives the original text', { skip 
 test('the main links are New chat, Projects and Settings', { skip }, async t => {
   const { page } = await open(t, '');
   await page.waitForSelector('#chat-draft');
-  assert.deepEqual((await page.locator('nav a').allTextContents()).map(s => s.trim()), ['New chat', 'Projects', 'Settings']);
+  assert.deepEqual((await page.locator('nav a > span').allTextContents()).map(s => s.trim()), ['New chat', 'Projects', 'Settings']);
   assert.equal(await page.locator('dialog[open]').count(), 0, 'nothing is in the way on the first visit');
 });
 
@@ -566,8 +566,7 @@ test('appearance, calmer motion and sidebar size persist without losing keyboard
   await page.click('#show-keys');
   await page.keyboard.press('Escape');
   await go('chat');
-  await page.waitForSelector('.landscape');
-  assert.equal(await page.locator('.sunrise').evaluate(el=>getComputedStyle(el).animationName),'none');
+  await page.waitForSelector('.chat-welcome');
   await page.locator('.effort-button').focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Home');
@@ -846,11 +845,11 @@ test('a PDF in the Mac shell is passed as document bytes only on request', { ski
 
 test('a phone user saves display settings and attaches a reusable skill without sending a prompt', { skip }, async t => {
   const { page, sent, go } = await open(t, '#settings', fake(), { width: 390 });
-  await page.selectOption('#accent-choice', 'plum');
-  await page.selectOption('#width-choice', 'wide');
+  await page.click('#accent-choice [data-value=plum]');
+  await page.click('#width-choice [data-value=wide]');
   await page.reload();
   await page.waitForSelector('html[data-accent=plum][data-width=wide]');
-  await page.getByText('Assistant skills', { exact: true }).click();
+  await page.locator('summary', { hasText: 'Assistant skills' }).click();
   await page.selectOption('#assistant-skills select', { label: 'Create a skill…' });
   await page.fill('#assistant-skills input[type=text]', 'Check dates');
   await page.fill('#assistant-skills textarea', 'Include the year.');
@@ -877,7 +876,7 @@ test('a phone user saves display settings and attaches a reusable skill without 
 test('phone access and messengers find the local model when Settings is the first page you open', { skip }, async t => {
   const { page, state } = await open(t, '#settings', fake({ models: ['local-a'] }));
   await page.waitForSelector('#your-ais .badge.green');
-  await page.getByText('More connections', { exact: true }).click();
+  await page.locator('summary', { hasText: 'More connections' }).click();
   await page.getByText('Private messages', { exact: true }).click();
   await page.locator('#bot-telegram').evaluate(el => { el.closest('details').open = true; });
   await page.waitForFunction(() => document.querySelector('#bot-telegram select')?.value === 'local-a');
@@ -1009,4 +1008,35 @@ test('the folder picker of a new chat still only picks a folder', { skip }, asyn
   const { page } = await open(t, '#chat', fake({ projects: ['/work/site', '/work/two'] }));
   await page.click('#chat-folder'); await page.selectOption('#chat-folder', '/work/two');
   assert.equal(await page.inputValue('#chat-folder'), '/work/two'); assert.equal(await page.locator('#files-pane').count(), 0);
+});
+
+test('home lists what waits for you, and a row opens it', { skip }, async t => {
+  const chat = (id, title, over) => ({ id, title, agent: 'claude', cloudModel: 'claude-x', project: '/work/site', status: 'ready', created: 1, updated: 1,
+    messages: [{ role: 'user', content: title }, { role: 'assistant', content: 'An answer' }], ...over });
+  const stopped = plan({ id: 'p2', goal: 'Given up', status: 'stopped', steps: [{ text: 'One', files: ['a.html'], status: 'review', taskId: 'gone' }] });
+  const state = fake({ plans: [plan(), stopped], chats: [chat('c1', 'Old talk'), chat('c2', 'Broken talk', { status: 'failed', error: 'No' })],
+    tasks: [job({ status: 'review', prompt: 'Fix the title', check: 'node-check', targets: ['a.html'], proposal: { id: 'x', target: 'a.html', before: 'a', after: 'b', files: [{ target: 'a.html', before: 'a', after: 'b' }] } })] });
+  const { page, go } = await open(t, '#chat', state);
+  const needs = page.locator('[aria-label="Needs you"]');
+  await needs.waitFor();
+  assert.equal(await needs.locator('.work-row').count(), 2);
+  await page.locator('[aria-label="Continue"] .work-row', { hasText: 'Old talk' }).click();
+  await page.waitForSelector('.thread');
+  assert.equal(await page.locator('.chat-title').innerText(), 'Old talk');
+  await page.click('nav .new-chat'); await needs.locator('.work-row[data-kind=plan]').click();
+  await page.waitForSelector('#plan-start');
+  await go('chat'); await needs.locator('.work-row[data-kind=task]').click();
+  await page.waitForFunction(() => location.hash === '#tasks' && document.querySelector('dialog[open] #task'));
+});
+
+test('the list beside Settings goes to a part and marks it', { skip }, async t => {
+  const { page } = await open(t, '#settings');
+  await page.waitForFunction(() => document.querySelector('#your-ais .badge.green'));
+  assert.equal(await page.locator('.settings-nav [aria-current]').innerText(), 'Appearance');
+  await page.click('[data-part=connect-more]');
+  await page.waitForFunction(() => document.querySelector('#connect-more details').open);
+  assert.equal(await page.locator('.settings-nav [aria-current]').innerText(), 'More connections');
+  assert.ok(await page.locator('#connect-more').isVisible());
+  await page.click('[data-part=your-looks]'); await page.click('[data-part=your-skills]');
+  assert.equal(await page.locator('.settings-nav [aria-current]').innerText(), 'Assistant skills', 'a second quick click counts too');
 });

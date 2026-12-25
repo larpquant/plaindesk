@@ -7,7 +7,7 @@ import { bindSuggestions } from './suggestions.js'
 import { chooseAssistant } from './assistants.js'
 import { documents } from './documents.js'
 import { connectedChat } from './connections.js'
-import { landscape } from './landscape.js'
+import { selectPlan } from './projects.js'
 import { logo, effortNames, effortMeter, effortSlider, layEffort, moveEffort } from './model-choice.js'
 import { format } from './format.js'
 import { savedDrafts } from './drafts.js'
@@ -50,7 +50,7 @@ const starters = [
 // One of your messages, open for editing: which chat and message, and the words so far.
 let rewriting = null, todosOpen = false
 const lookedAt = new Set()
-let closeMenu, closeSuggestions, focusAfter, browsing, refreshControls, welcomeShown = false
+let closeMenu, closeSuggestions, focusAfter, browsing, refreshControls
 let selection = 0, draftKey = 'new', uploads = 0, pictureError = ''
 const shapes = new WeakMap()
 let reader, sliding = null, waiting = false
@@ -177,6 +177,7 @@ export function chat(root, state, helpers) {
 
   const shape = () => JSON.stringify([selected, picks, head, menu, more, project, (sides || []).map(c => [c.id, c.title, c.status, c.error, c.messages?.length, Boolean(c.messages?.at(-1)?.content), c.messages?.map(m => m.changes?.status || (m.changeError ? 'x' : '')).join(), Boolean(c.messages?.at(-1)?.steps?.length), c.messages?.at(-1)?.helpers?.map(h => h.status).join(), c.messages?.map(m => (m.asks || []).map(a => a.status).join('') + (m.work?.status || '')).join(), Boolean(c.allowAll), Boolean(c.pinned), Boolean(c.archived), c.next, c.todos, Boolean(c.messages?.at(-1)?.stopped)]), rewriting && [rewriting.id, rewriting.at], state.agentModels, allowAllNew, editing, web, helperPick, agentMode, pictures, uploads, pictureError, models, projects, providers, cloud])
   const struct = shape()
+  drawHome(root, state, helpers, open => { open(); shapes.delete(root); chat(root, latest(), helpers) })
   // Same layout as before: only a reply grew, so update just that text.
   if (shapes.get(root) === struct && root.querySelector('.chat-layout')) {
     sides?.forEach((c, i) => {
@@ -445,19 +446,19 @@ export function chat(root, state, helpers) {
       </div></div>${agentDrawn ? `<p class="chat-hint agent-note">${esc(picks[0].who === 'claude' ? ((current ? current.allowAll : allowAllNew) ? 'Claude runs commands without asking in this chat. File changes can be undone; commands cannot.' : picks[0].effort === 'ultracode' ? 'Claude and its helpers change files here and ask before running commands. This uses much more of your plan.' : 'Claude changes files here and asks before running commands.') : picks[0].who === 'codex' ? 'Codex changes files and runs commands in this folder, without internet.' : localPick ? 'The local model reads and changes files here and asks before every command. Nothing leaves this computer. It can take a few minutes.' : 'Your service changes files here and asks before every command. Files it reads are sent to ' + (modelList('service').find(m => m.id === picks[0].model)?.note.split('. ')[0] || 'your service') + '.')}</p>` : `<p class="chat-hint who-answers ${choices.length && !editing && !head ? 'visually-hidden' : ''}">${whoLine}</p>`}<div id="notice" role="alert"></div></form>`
 
   root.innerHTML = `<div class="chat-layout ${sides ? '' : 'empty'} ${head ? 'two' : ''}">
-    ${sides ? `<div class="chat-top"><span class="chat-title" title="Double-click to rename">${current.archived ? '<small class="archived-tag">Archived</small> ' : ''}${esc(chatName(sides[0]).slice(0, 80))}</span><div class="chat-actions">${folderButton}${previewButton}${filesMenu}${chatMenu}</div></div>` : ''}
+    ${sides ? `<div class="chat-top"><span class="chat-title" title="Double-click to rename">${current.archived ? '<small class="archived-tag">Archived</small> ' : ''}${esc(chatName(sides[0]).slice(0, 80))}</span>${current.project ? `<span class="chat-where" title="${esc(current.project)}">${icons.folder}${esc(folderName(current.project))}</span>` : ''}<div class="chat-actions">${folderButton}${previewButton}${filesMenu}${chatMenu}</div></div>` : ''}
     ${sides ? `<div class="chat-columns">${columns}</div>${composer}`
-    : head ? `<div class="chat-welcome compare-welcome">${landscape()}<h2>Compare replies</h2>
+    : head ? `<div class="chat-welcome compare-welcome"><h2>Compare replies</h2>
       <div class="compare-models">${picks.map((p, i) => `<div role="group" aria-label="Model ${i + 1}">${controls(p,i)}</div>`).join('')}</div>
       ${composer}</div>`
     : !choices.length ? `<div class="chat-welcome chat-setup"><h2>Connect an AI to start</h2>
       <p>Choose a provider below to get started.</p><button id="service-first" type="button">Open connected chat</button>${setupHtml(state, esc)}</div>`
-    : `<div class="chat-welcome ${welcomeShown ? '' : 'welcome-in'}">${landscape()}<h2>What can I help with?</h2>
+    : `<div class="chat-welcome"><h2>What can I help with?</h2>
       ${composer}
-      <div class="starters"><button type="button" id="assistants">Assistants</button>${starters.map(([name, icon], i) => `<button type="button" data-starter="${i}">${svg(icon,17)}${name}</button>`).join('')}</div></div>`}
+      <div class="starters"><button type="button" id="assistants">Assistants</button>${starters.map(([name, icon], i) => `<button type="button" data-starter="${i}">${svg(icon,17)}${name}</button>`).join('')}</div><div id="home-work"></div></div>`}
   </div>`
+  drawHome(root, state, helpers, open => { open(); shapes.delete(root); chat(root, latest(), helpers) })
 
-  if (!sides && !head && choices.length) welcomeShown = true
   if (!sides && !choices.length && !head) { root.querySelector('#service-first').onclick = connectedChat; menu = null; focusAfter = null; bindSetup(root, async () => await sync() && latest()); return }
   reader = new ResizeObserver(entries => {
     for (const entry of entries) {
@@ -1019,6 +1020,50 @@ export function chatState(sides) {
   return sides.some(c => c.pair) ? 'Side by side' : ''
 }
 
+// Colour only where it means something: waiting for you, went wrong, or busy.
+const stateTone = s => ['Waiting for you', 'Review edits', 'Follow-up paused'].includes(s) ? 'needs' : s === 'No answer' ? 'failed' : s === 'Replying…' ? 'busy' : ''
+// The first words of the last answer, without the marks of its layout.
+export const plainWords = text => String(text || '').slice(0, 600)
+  .replace(/```[\s\S]*?(```|$)/g, ' ').replace(/\$\$[\s\S]*?(\$\$|$)/g, ' ')
+  .replace(/^\s*\|?[\s|:-]+\|?\s*$/gm, ' ').replace(/^\s*(?:#{1,6}|>|[-*+]|\d{1,3}[.)])\s+/gm, '').replace(/^\s*\||\|\s*$/gm, '').replace(/\s\|\s/g, ' ')
+  .replace(/!?\[([^\]\n]*)\]\([^)\s]*\)/g, '$1').replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '$1').replace(/(^|[^\w*])\*(\S(?:[^*\n]*\S)?)\*(?![\w*])/g, '$1$2').replace(/`([^`\n]+)`/g, '$1')
+  // A formula, not two prices: nothing but a letter, a bracket or a backslash starts one.
+  .replace(/\$([A-Za-z\\({][^$\n]*?)(?<!\s)\$(?!\d)/g, '$1')
+  .replace(/\s+/g, ' ').trim().slice(0, 140)
+const gist = c => plainWords(c.messages?.findLast(m => m.role === 'assistant' && !m.note && m.content)?.content)
+const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return !t ? '' : m < 1 ? 'now' : m < 60 ? m + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) }
+// Home: what waits for you, then the chats you can go on with. Drawn apart from the page, so your typing stays put.
+function drawHome(root, state, { esc, pickTask, latest }, go) {
+  const box = root.querySelector('#home-work')
+  if (!box) return
+  const chats = state.chats || [], folder = p => state.folderLabels?.[p] || p?.split('/').pop() || '', byKey = new Map()
+  for (const c of chats) byKey.set(key(c), [...(byKey.get(key(c)) || []), c])
+  const all = [...byKey.values()].map(sides => ({ c: sides[0], state: chatState(sides), at: Math.max(...sides.map(c => c.updated || c.created || 0)) })).filter(x => !x.c.archived).sort((a, b) => b.at - a.at)
+  const row = (kind, id, mark, title, text, where, side, tone = '') => `<li><button type="button" class="work-row" data-kind="${kind}" data-open="${esc(id)}">${mark}<span class="work-text"><b>${esc(title.slice(0, 120))}</b>${text ? `<small>${esc(text)}</small>` : ''}</span><span class="work-where">${esc(where)}</span><span class="work-side ${tone}">${esc(side)}</span></button></li>`
+  const chatRow = x => row('chat', x.c.id, logo(x.c.agent || 'ollama'), chatName(x.c), gist(x.c), folder(x.c.project), x.state || ago(x.at), stateTone(x.state))
+  const needs = all.filter(x => stateTone(x.state) === 'needs')
+  const plans = (state.plans || []).filter(p => ['ready', 'paused'].includes(p.status) || p.status === 'working' && p.steps?.some(s => s.status === 'review'))
+  const inPlan = new Set((state.plans || []).flatMap(p => (p.steps || []).map(s => s.taskId)))
+  const tasks = (state.tasks || []).filter(t => t.status === 'review' && !inPlan.has(t.id))
+  const waiting = [...needs.map(chatRow),
+    ...plans.map(p => row('plan', p.id, logo(p.agent || 'ollama'), p.goal || '', 'Project', folder(p.project), p.status === 'ready' ? 'Plan to read' : p.status === 'paused' ? 'Paused' : 'Review edits', 'needs')),
+    ...tasks.map(t => row('task', t.id, logo(t.agent || 'ollama'), t.title || t.prompt || '', 'Quick job', folder(t.project), 'Review edits', 'needs'))]
+  const go5 = all.filter(x => !needs.includes(x)).slice(0, 5)
+  const part = (name, rows) => rows.length ? `<section class="work" aria-label="${name}"><h3>${name}</h3><ul>${rows.join('')}</ul></section>` : ''
+  const html = part('Needs you', waiting) + part('Continue', go5.map(chatRow))
+  root.querySelector('.chat-layout').classList.toggle('has-work', Boolean(html))
+  if (drawn.get(box) === html) return
+  const held = box.contains(document.activeElement) && document.activeElement.dataset.open
+  box.innerHTML = html; drawn.set(box, html)
+  if (held) box.querySelector(`[data-open="${CSS.escape(held)}"]`)?.focus({ preventScroll: true })
+  box.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
+    const { kind, open } = b.dataset
+    if (kind === 'chat') go(() => selectChat(open, latest()?.chats || chats))
+    else if (kind === 'plan') { selectPlan(open); location.hash = 'project-mode' }
+    else { pickTask(open); location.hash = 'tasks' }
+  })
+}
+
 export function recents(chats, esc, refresh) {
   const box = document.getElementById('recents')
   if (!box) return
@@ -1039,13 +1084,15 @@ export function recents(chats, esc, refresh) {
     const state = chatState(groups.get(key(c)))
     const fresh = !state && !(on && document.visibilityState === 'visible') && groups.get(key(c)).some(x => x.unread)
     return `<button type="button" class="recent ${on ? 'selected' : ''} ${fresh ? 'unread' : ''} ${c.archived ? 'archived' : ''}" data-id="${esc(c.id)}" ${on ? 'aria-current="true"' : ''} title="${esc(chatName(c).slice(0, 200))}">
-      <span>${esc(chatName(c).slice(0, 120))}</span>${fresh ? '<i class="new-dot" role="img" aria-label="New reply"></i>' : ''}<small class="${state ? 'state' : ''}">${esc(state || when(c.updated || c.created))}</small></button>`
+      ${logo(c.agent || 'ollama')}<span>${esc(chatName(c).slice(0, 120))}</span>${fresh ? '<i class="new-dot" role="img" aria-label="New reply"></i>' : ''}<small class="${state ? 'state ' + stateTone(state) : ''}">${esc(state || when(c.updated || c.created))}</small></button>`
   }
   const pinned = listed.filter(c => c.pinned && !c.archived), live = listed.filter(c => !c.pinned && !c.archived), old = listed.filter(c => c.archived)
   const open = showArchived || Boolean(q)
   const group = (name, items) => items.length ? `<p class="nav-label">${name}</p>${items.map(row).join('')}` : ''
-  const list = group('Pinned', pinned) + group('Recent', live) +
-    (listed.length ? '' : `<p class="nav-label">Recent</p><p class="recent-empty">${q ? 'No matching chats.' : 'Your chats will appear here.'}</p>`) +
+  // Midnight today, yesterday and a week back; the clock changing in spring or autumn does not matter here.
+  const midnight = new Date().setHours(0, 0, 0, 0), age = c => { const t = c.updated || c.created || 0; return t >= midnight ? 0 : t >= midnight - 864e5 ? 1 : t >= midnight - 6 * 864e5 ? 2 : 3 }
+  const list = group('Pinned', pinned) + ['Today', 'Yesterday', 'Previous 7 days', 'Older'].map((name, i) => group(name, live.filter(c => age(c) === i))).join('') +
+    (listed.length ? '' : `<p class="nav-label">Chats</p><p class="recent-empty">${q ? 'No matching chats.' : 'Your chats will appear here.'}</p>`) +
     (old.length ? `<button type="button" class="archived-toggle" aria-expanded="${open}">${icons.right} Archived · ${old.length}</button>${open ? old.map(row).join('') : ''}` : '')
   if (!box.querySelector('.recents-list')) {
     box.innerHTML = `<label class="recent-search">${icons.search}<input type="search" placeholder="Filter chats" aria-label="Filter chats"></label><div class="recents-list"></div>`

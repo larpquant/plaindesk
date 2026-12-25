@@ -144,7 +144,7 @@ body.previewing[data-page=chat] #workspace{margin-right:50%}
 .assignment-board .badge{margin-left:8px}
 .assignment-board p{margin:4px 0;white-space:pre-wrap}
 body:not([data-page=chat]) :is(#preview-pane,.side-pane){display:none}
-.preview-top{display:flex;align-items:center;gap:6px;flex:none;height:54px;padding:0 12px 0 16px;border-bottom:1px solid var(--line-soft)}
+.preview-top{display:flex;align-items:center;gap:6px;flex:none;height:var(--bar);padding:0 8px 0 16px;border-bottom:1px solid var(--line)}
 .preview-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-weight:600}
 .preview-top select{min-width:0;max-width:220px;height:30px;padding:0 8px;font-size:13px}
 .preview-top .spacer{flex:1}
@@ -157,7 +157,7 @@ body:not([data-page=chat]) :is(#preview-pane,.side-pane){display:none}
 .preview-tabs button{flex:none;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .preview-tabs button[aria-pressed=true]{background:var(--panel);border-color:var(--text)}
 #preview-pane .file-result svg{max-width:100%;height:auto}
-.check-row{display:flex!important;align-items:flex-start;gap:10px;margin:10px 0}
+.check-row{display:flex!important;justify-content:flex-start!important;align-items:flex-start;gap:10px;margin:10px 0}
 .check-row input{width:auto!important;flex:none;margin-top:3px}
 .check-row small{display:block;color:var(--sub);margin-top:2px}
 /* Files: the folder of a chat, in the same place as the preview. */
@@ -176,14 +176,15 @@ body:not([data-page=chat]) :is(#preview-pane,.side-pane){display:none}
 .files-list{list-style:none;margin:0;padding:8px}
 .files-list li{display:flex;align-items:center;border-radius:8px}
 .files-list li:hover{background:var(--hover)}
-.files-list button{border:0;background:none;color:var(--text);font-size:13.5px;padding:7px 9px}
+.files-list button{border:0;background:none;color:var(--text);font-size:13px;padding:5px 9px;border-radius:6px}
 .files-list li>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:10px;text-align:left}
 .files-list svg{flex:none;color:var(--muted)}
 .files-list span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .files-list small{flex:none;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
-.files-list .files-rename{color:var(--muted);font-size:12.5px;opacity:0}
+.files-list li{position:relative}
+.files-list .files-rename{position:absolute;right:4px;color:var(--sub);background:var(--panel-2);font-size:12px;padding:3px 9px;border-radius:5px;opacity:0}
 .files-list li:is(:hover,:focus-within) .files-rename{opacity:1}
-@media(hover:none){.files-list .files-rename{opacity:1}}
+@media(hover:none){.files-list .files-rename{position:static;opacity:1}}
 #files-pane .files-body textarea{flex:1;min-height:0;width:100%;padding:16px;border:0;border-radius:0;resize:none;outline:0;box-shadow:none;background:var(--panel);color:var(--text);font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;tab-size:2}
 .files-view{flex:1;min-height:0;overflow:auto;padding:16px 20px}
 .files-foot{flex:none;display:flex;align-items:center;gap:8px;padding:9px 16px;border-top:1px solid var(--line-soft)}

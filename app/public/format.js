@@ -63,7 +63,7 @@ const formula = (lines, i) => {
   }
   return null
 }
-const codeBox = (html) => `<pre class="chat-code"><button type="button" class="copy-code">Copy</button><code>${html}</code></pre>`
+const codeBox = (html, lang = '') => `<pre class="chat-code"${/^[\w+#.-]{1,20}$/.test(lang) ? ` data-lang="${lang}"` : ''}><button type="button" class="copy-code">Copy</button><code>${html}</code></pre>`
 const heading = line => /^ {0,3}(#{1,6})\s+(\S.*)$/.exec(line)
 const rule = line => /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)
 const item = line => /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(\S.*)$/.exec(line)
@@ -93,7 +93,7 @@ function blocks(lines, esc, depth) {
         code.push(strip(lines[i], pad))
       }
       const text = code.join('\n'), drawn = closed && lang.toLowerCase() === 'mermaid' && diagram(text, esc)
-      out += drawn ? `<figure class="diagram-box"><div class="diagram-view">${drawn}</div><details><summary>Show as text</summary>${codeBox(esc(text))}</details></figure>` : codeBox(highlight(text, lang, esc))
+      out += drawn ? `<figure class="diagram-box"><div class="diagram-view">${drawn}</div><details><summary>Show as text</summary>${codeBox(esc(text))}</details></figure>` : codeBox(highlight(text, lang, esc), lang)
       continue
     }
     const eq = formula(lines, i)

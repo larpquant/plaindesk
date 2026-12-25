@@ -10,17 +10,21 @@ export const pages = [
   ['#projects', 'Folders', 'Every folder an AI has worked in.']
 ]
 export const aiSection = (state, esc, failed) => failed ? '<h2>AI providers</h2><p role="status">Couldn’t load providers. Check that Plaindesk is running.</p><button id="retry-setup">Try again</button>' : `<h2>AI providers</h2><p>${!state ? 'Looking for AIs on this computer…' : anyReady(state) ? 'Choose a provider in chat or connect another one here.' : 'Connect an AI to start chatting. Ollama runs locally without an account.'}</p>${state ? setupHtml(state, esc) : ''}`
-export const settingsHtml = (state, esc, interval, failed) => `<div id="settings-page">
+const names = { accent: 'Accent color', width: 'Chat width', text: 'Text size in chats', font: 'Font of replies' }
+const segments = (key, list) => `<div class="segments" role="radiogroup" id="${key}-choice" aria-label="${names[key]}">${list.map(([value, label]) => `<label data-value="${value}"><input type="radio" name="${key}" value="${value}"><span>${label}</span></label>`).join('')}</div>`
+// The list beside the page. Each one scrolls to its part and opens it.
+const parts = [['your-looks', 'Appearance'], ['your-ais', 'AI providers'], ['schedule-panel', 'Scheduled jobs'], ['your-skills', 'Assistant skills'], ['connect-more', 'More connections'], ['your-privacy', 'Privacy'], ['your-tools', 'Workspace tools']]
+export const settingsHtml = (state, esc, interval, failed) => `<div class="settings-frame"><div class="settings-nav" role="navigation" aria-label="Settings">${parts.map(([id, name]) => `<button type="button" data-part="${id}">${name}</button>`).join('')}</div><div id="settings-page">
   <section id="your-ais">${aiSection(state, esc, failed)}</section>
-  <section class="preferences"><h2>Appearance</h2>
+  <section class="preferences" id="your-looks"><h2>Appearance</h2>
     <fieldset id="theme"><legend class="visually-hidden">Theme</legend>
       ${[['system','System'], ['light','Light'], ['dark','Dark']].map(([value, label]) => `<label class="theme-card" data-swatch="${value}">
       <input type="radio" name="theme" value="${value}"><span class="theme-preview" aria-hidden="true"><i></i><i></i><i></i></span><span>${label}</span></label>`).join('')}
     </fieldset>
-    <label><span>Accent color</span><select id="accent-choice"><option value="green">Green</option><option value="blue">Blue</option><option value="plum">Plum</option><option value="earth">Earth</option></select></label>
-    <label><span>Chat width</span><select id="width-choice"><option value="narrow">Narrow</option><option value="standard">Standard</option><option value="wide">Wide</option></select></label>
-    <label><span>Text size in chats</span><select id="text-choice"><option value="small">Small</option><option value="standard">Standard</option><option value="large">Large</option><option value="larger">Larger</option></select></label>
-    <label><span>Font of replies</span><select id="font-choice"><option value="system">System</option><option value="serif">Serif</option><option value="rounded">Rounded</option></select></label>
+    <div><span>Accent color</span>${segments('accent', [['blue','Blue'],['green','Green'],['plum','Plum'],['earth','Earth']])}</div>
+    <div><span>Chat width</span>${segments('width', [['narrow','Narrow'],['standard','Standard'],['wide','Wide']])}</div>
+    <div><span>Text size in chats</span>${segments('text', [['small','Small'],['standard','Standard'],['large','Large'],['larger','Larger']])}</div>
+    <div><span>Font of replies</span>${segments('font', [['system','System'],['serif','Serif'],['rounded','Rounded']])}</div>
     <label for="quiet"><span>Reduce motion<small>Minimize transitions and animated indicators.</small></span><input type="checkbox" role="switch" id="quiet"></label>
     <div><span>Keyboard shortcuts</span><button type="button" class="secondary" id="show-keys">View shortcuts</button></div></section>
   <section id="schedule-panel"><details class="fold"><summary>Scheduled jobs</summary>
@@ -30,7 +34,7 @@ export const settingsHtml = (state, esc, interval, failed) => `<div id="settings
     <p>Ollama and your own service use text only. Claude and Codex run read-only and can send folder contents to their services. No command approvals. Continuing a chat includes recent messages and appends the answer if the chat stays idle.</p>
     <div id="schedule-form"></div><p role="status"></p><div id="schedule-history"></div>
   </details></section>
-  <section><details class="fold"><summary>Assistant skills</summary>
+  <section id="your-skills"><details class="fold"><summary>Assistant skills</summary>
     <p>Reuse instructions in New chat → Assistants. Choose “Create a skill” to write or import one. Only use trusted text. Never include keys or passwords. Skills stay in this browser until you send a draft.</p>
     <div id="assistant-skills" class="schedule-editor"></div>
   </details></section>
@@ -48,12 +52,12 @@ export const settingsHtml = (state, esc, interval, failed) => `<div id="settings
     <div id="tool-policy"></div><p role="status"></p>
   </details>
   </details></section>
-  <section><h2>Privacy &amp; permissions</h2><ul class="plain-list">
+  <section id="your-privacy"><h2>Privacy &amp; permissions</h2><ul class="plain-list">
     <li>Review suggested edits before saving. Agent mode and direct edits can change files immediately.</li>
     <li>Your chosen provider receives your messages. Ollama runs on this computer.</li>
     <li>Plaindesk saves chats locally. Keep passwords and private keys out of messages.</li></ul>
   </section>
-  <section><details class="advanced-pages"><summary>Workspace tools</summary><p>Workspace activity, tools and folder settings.</p>
+  <section id="your-tools"><details class="advanced-pages"><summary>Workspace tools</summary><p>Workspace activity, tools and folder settings.</p>
     <div class="page-links">${pages.map(([href, name, text]) => `<a href="${href}"><b>${esc(name)}</b><small>${esc(text)}</small></a>`).join('')}</div>
     <label>Refresh interval <select id="interval">${[0, 15, 30, 60].map(n => `<option value="${n}" ${interval === n ? 'selected' : ''}>${n ? n + ' seconds' : 'Only when I ask'}</option>`).join('')}</select></label>
-  </details></section></div>`
+  </details></section></div></div>`

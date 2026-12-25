@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chatState, resultRevision } from './public/chat.js'
+import { chatState, plainWords, resultRevision } from './public/chat.js'
 
 test('a new save to the same file refreshes the preview, streaming does not', () => {
   const chat = { messages: [{ work: { status: 'done', id: 'one' } }] }
@@ -34,4 +34,14 @@ test('both sides contribute and approvals take priority', () => {
   assert.equal(chatState(sides), 'Side by side')
   assert.equal(chatState([{}]), '')
   assert.equal(chatState([{ status: 'ready', messages: [{ stopped: true }] }]), 'Stopped')
+})
+
+test('the short text on Home keeps prices, sums and minus signs', () => {
+  assert.equal(plainWords('It costs $5 now and $10 later.'), 'It costs $5 now and $10 later.')
+  assert.equal(plainWords('-5 degrees, 3 * 4 = 12'), '-5 degrees, 3 * 4 = 12')
+  assert.equal(plainWords('# Title\n\n- **Bold** and *soft* `code`\n1. see [the docs](https://a.b/c)'), 'Title Bold and soft code see the docs')
+  assert.equal(plainWords('Inline $E = mc^2$ here\n\n$$x$$\n\n```js\nlet a\n```\nEnd'), 'Inline E = mc^2 here End')
+  assert.equal(plainWords('| Item | Cost |\n| --- | ---: |\n| Tea | 3 |'), 'Item Cost Tea 3')
+  assert.equal(plainWords('snake_case and a|b'), 'snake_case and a|b')
+  assert.equal(plainWords(undefined), '')
 })

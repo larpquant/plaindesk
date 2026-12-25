@@ -42,14 +42,14 @@ import { randomUUID } from 'node:crypto';
 
 const exec = promisify(execFile);
 const root = join(dirname(fileURLToPath(import.meta.url)), 'public');
-const files = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/icons.svg': ['icons.svg', 'image/svg+xml'] };
+const files = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/icons.svg': ['icons.svg', 'image/svg+xml'], '/chevron.svg': ['chevron.svg', 'image/svg+xml'] };
 files['/chat.js'] = ['chat.js', 'text/javascript; charset=utf-8'];
 files['/assistants.js'] = ['assistants.js', 'text/javascript; charset=utf-8'];
 for (const file of ['documents.js', 'table.js', 'calendar.js', 'connections.js', 'agents.js']) files['/' + file] = [file, 'text/javascript; charset=utf-8'];
 files['/schedules.js'] = ['schedules.js', 'text/javascript; charset=utf-8'];
 files['/projects.js'] = ['projects.js', 'text/javascript; charset=utf-8'];
 files['/theme.css'] = ['theme.css', 'text/css; charset=utf-8'];
-for (const file of ['palette.js','hub.js','git.js','appearance.js','model-choice.js', 'job-choice.js','landscape.js','suggestions.js']) files['/'+file] = [file, 'text/javascript; charset=utf-8'];
+for (const file of ['palette.js','hub.js','git.js','appearance.js','model-choice.js', 'job-choice.js','suggestions.js']) files['/'+file] = [file, 'text/javascript; charset=utf-8'];
 for (const file of ['format.js','highlight.js','math.js','diagram.js','drafts.js','setup.js','settings.js','preview.js','files.js']) files['/'+file] = [file, 'text/javascript; charset=utf-8'];
 for (const file of ['simple.css','interface.css','chat.css','pages.css']) files['/'+file] = [file, 'text/css; charset=utf-8'];
 files['/mac.css'] = ['mac.css', 'text/css; charset=utf-8'];

@@ -8,7 +8,10 @@ const recent = a => list(a).slice().sort((x, y) => (Number(y?.updated || y?.crea
 const day = v => { const d = new Date(v); return v && !isNaN(d) ? d.toLocaleDateString() : '' }
 const join = (...a) => a.filter(Boolean).join(' · ')
 const base = p => typeof p === 'string' ? p.split('/').pop() : ''
-const names = {codex: 'Codex', claude: 'Claude Code', gemini: 'Gemini CLI', ollama: 'Ollama'}
+import { otherAgents } from './agents.js'
+const names = {codex: 'Codex', claude: 'Claude', gemini: 'Gemini', ollama: 'Ollama', service: 'Your service', ...Object.fromEntries(otherAgents.map(a => [a.id, a.name]))}
+// Only a state worth knowing; "ready" and "completed" say nothing new.
+const stateName = s => ({running: 'Replying', failed: 'No answer', review: 'Needs your yes', waiting: 'Waiting for you', queued: 'Waiting', paused: 'Paused', planning: 'Planning', working: 'Working', stopped: 'Stopped'})[s] || ''
 const agentName = a => names[a] || a
 const noteFor = id => { try { return localStorage.getItem('note:' + id) || '' } catch { return '' } }
 
@@ -39,12 +42,12 @@ export function openPalette({icon, routes, routeName, sessions, workspace, navig
       return item(label, 'New plan · ' + path, call(openFolder, path), label.replace(/\s/g,''), path)
     })],
     ['Tasks', recent(ws.tasks).filter(t => t?.id != null).map(t =>
-      withBody(item(t.title || t.prompt || t.id, join(base(t.project), agentName(t.agent), t.status), call(openTask, t.id), t.project, t.agent, t.id), [t.prompt, t.output].filter(Boolean).join('\n')))],
+      withBody(item(t.title || t.prompt || t.id, join(base(t.project), agentName(t.agent), stateName(t.status)), call(openTask, t.id), t.project, t.agent, t.id), [t.prompt, t.output].filter(Boolean).join('\n')))],
     ['Plans', recent(ws.plans).filter(p => p?.id != null).map(p =>
-      item(p.goal || p.title || p.id, join(base(p.project), p.status), call(openPlan, p.id), p.project, p.id))],
+      item(p.goal || p.title || p.id, join(base(p.project), stateName(p.status)), call(openPlan, p.id), p.project, p.id))],
     ['Chats', recent(ws.chats).filter(c => c?.id != null && (!c.pair || (!pairs.has(c.pair) && pairs.add(c.pair)))).map(c => {
       const m = list(c.messages), first = m.find(x => x?.role === 'user') || m[0]
-      return withBody(item(c.title || first?.content || 'Chat', join(base(c.project), agentName(c.agent), c.status), call(openChat, c.id), c.project, c.agent, c.model),
+      return withBody(item(c.title || first?.content || 'Chat', join(base(c.project), agentName(c.agent), stateName(c.status)), call(openChat, c.id), c.project, c.agent, c.model),
         m.map(x => x?.content).filter(x => typeof x === 'string').join('\n'))
     })],
     ['Sessions', recent(sessions).filter(s => s?.id != null).map(s =>
@@ -173,7 +176,7 @@ export function openPalette({icon, routes, routeName, sessions, workspace, navig
     empty.hidden = shown.length > 0
     box.hidden = !shown.length
     input.setAttribute('aria-expanded', String(shown.length > 0))
-    status.textContent = searching ? 'Searching sessions…' : partial ? 'Past messages unavailable' : shown.length ? `${shown.length} result${shown.length === 1 ? '' : 's'}` : 'No matches'
+    status.textContent = searching ? 'Searching sessions…' : partial ? 'Past messages unavailable' : !q ? '' : shown.length ? `${shown.length} result${shown.length === 1 ? '' : 's'}` : 'No matches'
     select(Math.max(0, shown.findIndex(row => row.it === selected)), true)
   }
 

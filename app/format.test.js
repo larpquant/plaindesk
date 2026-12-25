@@ -27,9 +27,9 @@ test('bold, italics, code and links inside a line', () => {
 });
 
 test('code blocks keep their text, also while still being written', () => {
-  assert.equal(f('```js\n# not a heading\n- x\n```\nafter'), '<pre class="chat-code"><button type="button" class="copy-code">Copy</button><code># not a heading\n- x</code></pre><p>after</p>');
+  assert.equal(f('```js\n# not a heading\n- x\n```\nafter'), '<pre class="chat-code" data-lang="js"><button type="button" class="copy-code">Copy</button><code># not a heading\n- x</code></pre><p>after</p>');
   assert.equal(f('```\nhalf'), '<pre class="chat-code"><button type="button" class="copy-code">Copy</button><code>half</code></pre>');
-  assert.equal(f('- step\n  ```sh\n  ls\n  ```\n- next'), '<ul><li>step<pre class="chat-code"><button type="button" class="copy-code">Copy</button><code>ls</code></pre></li><li>next</li></ul>');
+  assert.equal(f('- step\n  ```sh\n  ls\n  ```\n- next'), '<ul><li>step<pre class="chat-code" data-lang="sh"><button type="button" class="copy-code">Copy</button><code>ls</code></pre></li><li>next</li></ul>');
 });
 
 test('nothing an AI writes can run in the page', () => {
