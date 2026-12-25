@@ -23,7 +23,7 @@ const IDLE = 15 * 60000;
 const HELPERS = new Set(['local_workflow', 'local_agent', 'remote_agent']);
 const children = new Set();
 // Never leave a tool running on its own if Plaindesk stops.
-function endTree(pid) {
+export function endTree(pid) {
   const under = new Map(), found = [pid];
   try {
     for (const line of execFileSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8', timeout: 3000 }).split('\n')) {
@@ -38,6 +38,8 @@ function endTree(pid) {
 const killAll = () => { for (const c of children) if (c.pid) endTree(c.pid); };
 process.once('exit', killAll);
 export const stopAllSessions = killAll;
+// A command of the built-in agent: stopped with Plaindesk too. Call what this returns when it has ended.
+export function track(child) { children.add(child); return () => children.delete(child); }
 // The ids of running tools are also written to a file, so a tool left behind by a crash is stopped at the next start.
 let pidFile = null;
 const savePids = () => { if (pidFile) try { writeFileSync(pidFile, JSON.stringify([...children].map(c => c.pid).filter(Boolean)), { mode: 0o600 }); } catch { /* best effort */ } };

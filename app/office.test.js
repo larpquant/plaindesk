@@ -60,3 +60,23 @@ test('OpenDocument presentation reads visible paragraphs and rejects excessive r
   const sheet = '<office:spreadsheet><table:table><table:table-row table:number-rows-repeated="20000"><table:table-cell table:number-columns-repeated="20000"/></table:table-row></table:table></office:spreadsheet>';
   assert.throws(()=>readOffice(pack({'content.xml':sheet}),'ods'));
 });
+
+import { calculate } from './office.js';
+test('Word files get headings, bold text, lists and tables from Markdown', () => {
+  const bytes = writeOffice('# Title\nSome **bold** and *soft* `x<y`, 2*3*4\n- one\n  - two\n1. first\n2. second\n\n| A | B |\n|---|---|\n| 1 | 2 & 3 |\n```\n# code\n```', 'docx');
+  const xml = unpack(bytes).get('word/document.xml');
+  for (const part of ['Heading1', '<w:b/></w:rPr><w:t xml:space="preserve">bold', '<w:i/></w:rPr><w:t xml:space="preserve">soft', 'x&lt;y', '2*3*4', '<w:ilvl w:val="1"/>', '<w:numId w:val="2"/>', '<w:tbl>', '2 &amp; 3', 'w:val="Code"/></w:pPr><w:r><w:t xml:space="preserve"># code']) assert.ok(xml.includes(part), part);
+  assert.equal(readOffice(bytes, 'docx')[0].split('\n').slice(0, 3).join('|'), 'Title|Some bold and soft x<y, 2*3*4|one');
+});
+test('Excel files get real numbers and only formulas that can be worked out here', () => {
+  const text = 'Item,Price,Count,Total\nPen,1.50,4,=B2*C2\nBook,12,2,"=ROUND(B3*C3/7,2)"\nAll,,=SUM(C2:C3),=SUM(D2:D3)\nBad,=HYPERLINK("http://x"),=A9:B1,=E5\nLoop,=C6,=B6,=1/0';
+  const xml = unpack(writeOffice(text, 'xlsx', { formulas: true })).get('xl/worksheets/sheet1.xml');
+  for (const part of ['<c r="B2"><v>1.50</v></c>', '<f>B2*C2</f><v>6</v>', '<v>3.43</v>', '<f>SUM(D2:D3)</f><v>9.43</v>', 's="1"', 'state="frozen"']) assert.ok(xml.includes(part), part);
+  assert.ok(!/<f>(HYPERLINK|A9|C6|B6|1\/0)/.test(xml)); assert.ok(!unpack(writeOffice(text, 'xlsx')).get('xl/worksheets/sheet1.xml').includes('<f>'));
+  const value = calculate([['2', '=A1^3-(4+1)', '=AVERAGE(A1:B1, 10)', '=cmd|x', '=MAX(A1:B1)']]); assert.deepEqual([1, 2, 3, 4].map(c => value(c, 0)), [3, 5, null, 3]);
+});
+test('bold and code in a table header give each property once, in the order Word wants', () => {
+  const xml = unpack(writeOffice('| **A** | `b` | c |\n|---|---|---|\n| **x** | `y` | z |', 'docx')).get('word/document.xml');
+  const props = [...xml.matchAll(/<w:rPr>(.*?)<\/w:rPr><w:t[^>]*>(.*?)<\/w:t>/g)].map(m => m[2] + ':' + [...m[1].matchAll(/<w:(\w+)/g)].map(x => x[1]).join());
+  assert.deepEqual(props, ['A:b', 'b:rFonts,b', 'c:b', 'x:b', 'y:rFonts']);
+});

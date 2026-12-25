@@ -194,7 +194,7 @@ test('chat with a session: new message only, resume by id, questions answered fr
   assert.deepEqual(q.sessionIds(), ['sess-aaaaaaaa']);
   q.dispatch({ type: 'chatUndoWork', id: c.id, workId: work.id });
   assert.ok(!existsSync(join(dir, 'made.js')));
-  assert.throws(() => q.dispatch({ type: 'chat', id: c.id, agent: 'ollama', prompt: 'x', mode: 'agent' }), /Agent mode works with Claude Code and Codex/);
+  assert.throws(() => q.dispatch({ type: 'chat', id: c.id, agent: 'gemini', prompt: 'x', mode: 'agent' }), /Agent mode works with/);
   assert.throws(() => q.dispatch({ type: 'chat', id: c.id, agent: 'claude', prompt: 'x', images: ['../../etc/passwd'] }), /picture/);
   // Switching to Codex starts a new session that gets the chat so far once.
   q.dispatch({ type: 'chat', id: c.id, agent: 'codex', prompt: 'third' });

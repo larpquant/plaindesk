@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createServer, workspaceBridge } from './server.js';
 
 test('the startup bridge serves schedules and results only to the app', async () => {
@@ -35,4 +38,19 @@ test('the startup bridge serves schedules and results only to the app', async ()
   assert.equal(ticks, 1);
   assert.equal(reads, 1);
   for (const path of ['/assistants.js', '/schedules.js', '/preview.js']) assert.equal((await request(path)).code, 200);
+});
+
+test('the files panel reaches its folder through the bridge, and only from the app', async t => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'files-http-'))); t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let busy = false;
+  const server = createServer(workspaceBridge(() => ({ snapshot: () => ({ projects: [dir], chats: [] }), busyIn: () => busy }), null, '.')), host = '127.0.0.1:4280';
+  const ask = (body, headers = {}) => { const req = Readable.from([Buffer.from(JSON.stringify(body))]); Object.assign(req, { method: 'POST', url: '/api/files', headers: { host, origin: 'http://' + host, 'x-plaindesk': '1', 'content-type': 'application/json', ...headers } });
+    return new Promise(resolve => server.emit('request', req, { setHeader() {}, writeHead(code) { this.code = code; return this; }, end(text) { resolve({ code: this.code, ...JSON.parse(text || '{}') }); } })); };
+  assert.equal((await ask({ op: 'create', project: dir, path: 'a.md' })).code, 200);
+  const { version } = await ask({ op: 'read', project: dir, path: 'a.md' });
+  assert.equal((await ask({ op: 'save', project: dir, path: 'a.md', text: 'hi', version })).code, 200);
+  const late = await ask({ op: 'save', project: dir, path: 'a.md', text: 'x', version }); assert.equal(late.code, 400); assert.equal(late.conflict, true);
+  busy = true; assert.match((await ask({ op: 'undo', project: dir })).error, /working in this folder/);
+  for (const headers of [{ 'x-plaindesk': '' }, { origin: undefined }, { origin: 'http://localhost:1' }]) assert.equal((await ask({ op: 'list', project: dir }, headers)).code, 403);
+  assert.equal((await ask({ op: 'list', project: '/etc' })).code, 400);
 });

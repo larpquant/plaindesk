@@ -26,14 +26,17 @@ export async function request(action, service = 'compatible') {
 }
 
 export function configureProvider(root) {
-  root.innerHTML = '<p>Off until you save a key. Requests can cost money. The selected service receives the messages in its own chat. Check the address with your provider. Never put keys in the address.</p>' +
+  root.innerHTML = '<p>Off until you save a key. Requests can cost money. Once saved, its models are in the model menu of Chat, under More. The service receives the messages of those chats, and in Agent mode also the files it reads. Check the address with your provider. Never put keys in the address.</p>' +
     '<button id="load-service">Check saved connection</button><p role="status"></p><button hidden id="forget-service">Remove from Keychain</button>' +
+    '<form class="schedule-editor" id="service-models" hidden autocomplete="off"><label>Models in the chat menu, one on each line<textarea name="models" rows="4" spellcheck="false"></textarea></label>' +
+    '<label hidden>Add one the service offers<input list="service-offers" name="offer" placeholder="Type to search"><datalist id="service-offers"></datalist></label>' +
+    '<div><button type="button" id="service-list">Get the list from the service</button> <button>Save models</button></div></form>' +
     '<form class="schedule-editor" autocomplete="off"><label>Preset<select name="preset"></select></label>' +
     '<label>API format<select name="kind"><option value="openai">OpenAI compatible</option><option value="anthropic">Anthropic compatible</option></select></label>' +
     '<label>Base address including version<input name="base" type="url" maxlength="240" required></label>' +
     '<label>Model ID<input name="model" required maxlength="180"></label><label>API key<input name="key" type="password" autocomplete="new-password" required maxlength="1500"></label>' +
     '<button>Save and enable</button></form>'
-  const form = root.querySelector('form'), status = root.querySelector('[role=status]')
+  const form = root.querySelector('form:not(#service-models)'), list = root.querySelector('#service-models'), status = root.querySelector('[role=status]')
   const { preset, kind, base, key } = form.elements, remove = root.querySelector('#forget-service')
   for (const label of Object.keys(presets)) preset.add(new Option(label, label))
   preset.onchange = () => {
@@ -47,17 +50,47 @@ export function configureProvider(root) {
     try {
       const config = await request(action)
       remove.hidden = !config.id
-      status.textContent = config.id ? config.model + ' at ' + config.base + '. Open Chat options → Connected chat.' : 'No saved connection.'
+      list.hidden = !config.id
+      if (config.id) list.elements.models.value = (config.models || [config.model]).join('\n')
+      status.textContent = config.id ? 'Connected to ' + config.base + '. Pick its models in Chat: open the model menu, then More.' : 'No saved connection.'
     } catch (error) { status.textContent = error.message }
   }
   root.querySelector('#load-service').onclick = () => update({ op:'status' })
   remove.onclick = () => { if (confirm('Remove this connection and its saved key?')) update({ op:'remove' }) }
-  form.onsubmit = event => {
+  form.onsubmit = async event => {
     event.preventDefault()
     if (!confirm('Replace any saved service and allow paid requests to ' + base.value + '? The key goes in macOS Keychain.')) return
     const action = Object.fromEntries(new FormData(form))
     key.value = ''
-    update({ op:'save', ...action, consent:true })
+    await update({ op:'save', ...action, consent:true })
+    update({ op:'status' })
+  }
+  const say = text => { status.textContent = text }
+  root.querySelector('#service-list').onclick = async event => {
+    event.target.disabled = true
+    say('Asking the service…')
+    try {
+      const { offers } = await request({ op:'offers' })
+      list.querySelector('datalist').replaceChildren(...offers.map(name => new Option(name, name)))
+      list.elements.offer.parentElement.hidden = !offers.length
+      say(offers.length ? offers.length + ' models found. Type in the box to find one.' : 'The service gave no list. Write the model names yourself.')
+    } catch { say('The service gave no list. Write the model names yourself.') }
+    finally { event.target.disabled = false }
+  }
+  // Choosing a name adds it as a line.
+  list.elements.offer.oninput = event => {
+    const name = event.target.value, box = list.elements.models
+    if (![...list.querySelectorAll('datalist option')].some(o => o.value === name)) return
+    if (!box.value.split('\n').includes(name)) box.value = (box.value.trim() + '\n' + name).trim()
+    event.target.value = ''
+  }
+  list.onsubmit = async event => {
+    event.preventDefault()
+    try {
+      const { models } = await request({ op:'models', models:list.elements.models.value.split('\n').map(name => name.trim()).filter(Boolean) })
+      list.elements.models.value = models.join('\n')
+      say(models.length + (models.length === 1 ? ' model is' : ' models are') + ' in the chat menu.')
+    } catch (error) { say(error.message) }
   }
 }
 

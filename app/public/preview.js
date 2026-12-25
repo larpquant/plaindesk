@@ -22,7 +22,7 @@ export function closePreview() {
   clearTimeout(timer)
   if (open.pdf) URL.revokeObjectURL(open.pdf)
   open.el.remove(); open = null
-  document.body.classList.remove('previewing')
+  document.body.classList.remove('previewing', 'preview-wide')
 }
 // Chat calls this each time it draws: another chat closes the preview, a new page joins its list.
 export function followPreview(now) {
@@ -166,7 +166,7 @@ export function showPreview({ chat, project, pages, revision, esc, onClose }) {
   // The page runs at its own address (another port), so it cannot reach Plaindesk. The sandbox also keeps it from
   // moving the whole window to another page.
   el.innerHTML = `<div class="preview-top"><span class="preview-name"></span><select aria-label="Page"></select><span class="spacer"></span>
-    <button type="button" class="tool" id="preview-reload">Reload</button><a class="tool" id="preview-browser" target="_blank" rel="noopener noreferrer">Open in browser</a><button type="button" class="tool" id="preview-close">Close</button></div>
+    <button type="button" class="tool" id="preview-wide" aria-pressed="false">Full width</button><button type="button" class="tool" id="preview-reload">Reload</button><a class="tool" id="preview-browser" target="_blank" rel="noopener noreferrer">Open in browser</a><button type="button" class="tool" id="preview-close">Close</button></div>
     <div class="preview-tabs" aria-label="Open files"></div>
     <p class="chat-hint" role="status" hidden></p>
     <iframe title="Preview of the page" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer"></iframe>`
@@ -175,6 +175,7 @@ export function showPreview({ chat, project, pages, revision, esc, onClose }) {
   open = { el, chat, project, pages, revision, tabs: [], page: pages[0], esc }
   drawPages()
   el.querySelector('select').onchange = e => { open.page = e.target.value; display() }
+  el.querySelector('#preview-wide').onclick = e => { const on = document.body.classList.toggle('preview-wide'); e.target.setAttribute('aria-pressed', String(on)) }
   el.querySelector('#preview-reload').onclick = display
   el.querySelector('#preview-close').onclick = () => { closePreview(); onClose() }
   display()

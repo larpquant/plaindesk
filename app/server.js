@@ -1,18 +1,22 @@
 import { organize } from './tidy.js';
-import { providerService } from './connections.js';
+import { providerService, keychain, serviceNote } from './connections.js';
+import { modelId } from './service.js';
+import { engines } from './engines.js';
 import { installedACP, hermesReady, openClawReady } from './acp.js';
 import { otherAgents, isOther } from './public/agents.js';
 import { remoteService } from './sharing.js';
 import { messenger } from './messengers.js';
 const bots = new Map(['telegram','slack','discord'].map(name=>['/api/'+name,messenger(name)]));
 const remote = remoteService();
-const compatible = providerService();
+// A copy with its own data folder has its own Keychain entry, so trying one never replaces your real key.
+const dataFolder = () => process.env.PLAINDESK_DATA || join(homedir(), '.plaindesk');
+const compatible = providerService(keychain(process.env.PLAINDESK_DATA ? 'compatible-copy' : 'compatible'), fetch, serviceNote(join(dataFolder(), 'service.json')));
 import { documentAction } from './documents.js';
 import { folderRegistry } from './folders.js';
 import { repositoryContext } from './repository.js';
 import { realpathSync, statSync } from 'node:fs';
 import { createQueue, IMAGE_NAME } from './queue.js';
-import { runAgent, localName, localModels, cloudModels, geminiSignedIn, geminiDefault } from './runner.js';
+import { runAgent, localName, localModels, canUseTools, cloudModels, geminiSignedIn, geminiDefault } from './runner.js';
 import http from 'node:http';
 import { readFile, access } from 'node:fs/promises';
 import { constants } from 'node:fs';
@@ -26,11 +30,12 @@ import { listSources } from './picker.js';
 import { localUsage } from './usage.js';
 import { searchSessions } from './search.js';
 import { runSession, trackChildren } from './agent.js';
-import { gitStatus, fileDiff, commitFiles } from './work.js';
+import { gitStatus, fileDiff, commitFiles, keepHistories } from './work.js';
 import { sessionFiles } from './sessions.js';
 import { listSkills } from './skills.js';
 import { saveChat } from './export-chat.js';
 import { startFolders, toolFolders } from './starter.js';
+import { createFiles } from './files.js';
 import { createPreviews, readResult } from './preview.js';
 import { mkdirSync, writeFileSync, readFileSync, chmodSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -45,13 +50,15 @@ files['/schedules.js'] = ['schedules.js', 'text/javascript; charset=utf-8'];
 files['/projects.js'] = ['projects.js', 'text/javascript; charset=utf-8'];
 files['/theme.css'] = ['theme.css', 'text/css; charset=utf-8'];
 for (const file of ['palette.js','hub.js','git.js','appearance.js','model-choice.js', 'job-choice.js','landscape.js','suggestions.js']) files['/'+file] = [file, 'text/javascript; charset=utf-8'];
-for (const file of ['format.js','drafts.js','setup.js','settings.js','preview.js']) files['/'+file] = [file, 'text/javascript; charset=utf-8'];
+for (const file of ['format.js','highlight.js','math.js','diagram.js','drafts.js','setup.js','settings.js','preview.js','files.js']) files['/'+file] = [file, 'text/javascript; charset=utf-8'];
 for (const file of ['simple.css','interface.css','chat.css','pages.css']) files['/'+file] = [file, 'text/css; charset=utf-8'];
 files['/mac.css'] = ['mac.css', 'text/css; charset=utf-8'];
 files['/diff.js'] = ['diff.js', 'text/javascript; charset=utf-8'];
 files['/workspace.js'] = ['workspace.js', 'text/javascript; charset=utf-8'];
 files['/usage.js'] = ['usage.js', 'text/javascript; charset=utf-8'];
 files['/workspace.css'] = ['workspace.css', 'text/css; charset=utf-8'];
+// Everything that sends a message, and so names an AI to answer it.
+const CHAT_SENDS = ['chat','chatQueue','chatRetry','chatEdit'];
 const ids = ['codex', 'claude', 'gemini', 'ollama'];
 
 async function installed(id) {
@@ -81,12 +88,16 @@ async function workspaceSnapshot(queue) {
   // The others: with a model of this Mac, or the way you set them up yourself.
   for (const [id, name, ready, note] of [['hermes', 'Hermes', hermesReady, 'Uses the model you chose in Hermes. That can cost money.'], ['openclaw', 'OpenClaw', openClawReady, 'Through its own background service, with the permissions and model you chose there. That can cost money.']])
     if (others.has(id)) cloud[id] = [...(models.length ? [{ id: 'this-mac', name: name + ' on this Mac', note: 'Free and private, with your Ollama model. Slow.', efforts: [] }] : []), ...(ready() ? [{ id: 'own-setup', name: name + ' with your setup', note, efforts: [] }] : [])];
+  // The service you added with your own key, one entry for each model you listed.
+  const own = compatible.info();
+  if (own) cloud.service = own.models.map(name => ({ id: modelId(name), name, note: own.base.replace(/^https?:\/\//, '').split('/')[0] + (/^https?:\/\/(?:localhost|127\.|\[::1\])/.test(own.base) ? '. Runs on this Mac.' : '. Can cost money.'), efforts: [] }));
   return {
+    agentModels: models.filter(canUseTools),
     ...snap, ...(Array.isArray(snap.tasks) ? { tasks: lightTasks(snap.tasks) } : {}),
     folderLabels:queue.registry?.labels, canPickFolder:!!queue.registry,
     projectAgents: ['ollama', 'claude', 'codex'],
     installed: { codex, claude, gemini, ollama },
-    providers: {codex, claude, ollama: models.length > 0, gemini: Boolean(process.env.GEMINI_API_KEY) || geminiCli, freebuff:true, ...Object.fromEntries(otherAgents.map(a => [a.id, others.has(a.id)]))},
+    providers: {codex, claude, ollama: models.length > 0, gemini: Boolean(process.env.GEMINI_API_KEY) || geminiCli, freebuff:true, service: Boolean(own), ...Object.fromEntries(otherAgents.map(a => [a.id, others.has(a.id)]))},
     models,
     cloud,
     model: models.includes(localName()) ? localName() : (models[0] || localName()),
@@ -117,9 +128,11 @@ async function workspace(req, res, queue, host) {
     if (req.url === '/api/schedules') {
       if (action.type !== 'schedule' || !queue.schedule) return send(400, { error: 'Schedules unavailable.' });
       if (action.op === 'save' && (!action.provider || action.provider === 'ollama') && !(await localModels()).includes(action.model)) return send(400, { error: 'Choose an available local model.' });
+      if (action.op === 'save' && action.provider === 'service' && !compatible.nameOf(action.model)) return send(400, { error: 'Choose a model of your service.' });
       if (action.op === 'save' && ['claude','codex'].includes(action.provider) && !await installed(action.provider))
         return send(400, { error: 'Install the selected AI first.' });
-      return send(200, { jobs: queue.schedule(action) });
+      const jobs = queue.schedule(action), settings = queue.scheduleSettings?.();
+      return send(200, { jobs, ...(settings ? { settings } : {}) });
     }
     if (action.type === 'pickFolder' && queue.registry) {
       const picked = await queue.registry.pick();
@@ -179,21 +192,23 @@ async function workspace(req, res, queue, host) {
     }
     const requests = action.type === 'chatPair' ? action.sends : [action];
     if (action.type === 'chatPair' && (!Array.isArray(requests) || requests.length !== 2 || requests.some(x => x?.type !== 'chat'))) return send(400, {error:'Expected two chat requests.'});
-    const hasChoice = request => ['chat','chatQueue','chatRetry','plan','run'].includes(request.type) && (request.cloudModel !== undefined || request.effort !== undefined);
-    const catalog = ['chat','chatQueue','chatRetry','plan'].includes(requests[0].type) || hasChoice(action) ? await workspaceSnapshot(queue) : null;
+    const hasChoice = request => [...CHAT_SENDS,'plan','run'].includes(request.type) && (request.cloudModel !== undefined || request.effort !== undefined);
+    const catalog = [...CHAT_SENDS,'plan'].includes(requests[0].type) || hasChoice(action) ? await workspaceSnapshot(queue) : null;
     if (action.type === 'plan' && Array.isArray(action.workers ?? []) &&
         [action.agent ?? 'ollama', ...(action.workers ?? [])].some(id => catalog.providers[id] !== true))
       return send(400, {error:'A project agent is unavailable. Check your team and try again.'});
     for (const request of requests) {
-      if ((['chat','chatQueue','chatRetry'].includes(request.type) || hasChoice(request)) && (['claude', 'codex', 'gemini'].includes(request.agent) || isOther(request.agent)) && !catalog.providers[request.agent]) return send(400, {error: (request.agent === 'gemini' ? 'Gemini is not connected. Open AI tools in Settings to add it, then try again.' : 'That assistant is not installed on this Mac.')});
+      if ((CHAT_SENDS.includes(request.type) || hasChoice(request)) && (['claude', 'codex', 'gemini', 'service'].includes(request.agent) || isOther(request.agent)) && !catalog.providers[request.agent]) return send(400, {error: request.agent === 'service' ? 'Your service is not connected. Add it in Settings → More connections.' : (request.agent === 'gemini' ? 'Gemini is not connected. Open AI tools in Settings to add it, then try again.' : 'That assistant is not installed on this Mac.')});
       if (request.model !== undefined && (typeof request.model !== 'string' || !(catalog?.models ?? await localModels()).includes(request.model))) return send(400, {error:'Local model unavailable or remote'});
+      if (CHAT_SENDS.includes(request.type) && request.agent === 'service' && request.cloudModel === undefined) return send(400, {error:'Choose a model of your service.'});
+      if (request.mode === 'agent' && (request.agent ?? 'ollama') === 'ollama' && request.model !== undefined && !canUseTools(request.model)) return send(400, {error:'This local model cannot use tools, so it cannot work in Agent mode. Pick another one, for example qwen3.5.'});
       if (hasChoice(request)) {
         const offered = catalog.cloud[request.agent]?.find(m => m.id === request.cloudModel);
-        const ultracode = request.effort === 'ultracode' && offered?.ultracode && request.mode === 'agent' && ['chat','chatQueue','chatRetry'].includes(request.type);
+        const ultracode = request.effort === 'ultracode' && offered?.ultracode && request.mode === 'agent' && CHAT_SENDS.includes(request.type);
         if (!offered || offered.off || (request.effort !== undefined && !ultracode && !offered.efforts.includes(request.effort))) return send(400, {error:'Choose a model and effort this assistant offers.'});
       }
       // The helper model must be one this Mac offers too.
-      const h = ['chat','chatQueue','chatRetry'].includes(request.type) ? request.helper : undefined;
+      const h = CHAT_SENDS.includes(request.type) ? request.helper : undefined;
       if (h !== undefined && h !== null) {
         const offered = h?.agent !== 'ollama' && catalog.cloud[h?.agent]?.find(m => m.id === h.cloudModel);
         if (!h || typeof h !== 'object' || !catalog.providers[h.agent] || (h.agent === 'ollama' ? !catalog.models.includes(h.model)
@@ -229,6 +244,7 @@ async function upload(req, res, queue, host) {
 }
 export function createServer(queue) {
   const previews = createPreviews();
+  const folderFiles = queue && createFiles({ projects: () => queue.snapshot().projects, busy: project => queue.busyIn(project) });
   return http.createServer((req, res) => handle(req, res).catch(err => {
     // One broken request (an upload that was cut off, a full disk) must never stop the server and the agents it runs.
     if (err?.code !== 'ECONNRESET') console.error('Request failed:', req.method, String(req.url).split('?')[0], err?.code || err?.message);
@@ -251,6 +267,14 @@ export function createServer(queue) {
       if (!queue?.uploads || !IMAGE_NAME.test(name)) { res.writeHead(404).end(); return; }
       try { const body = await readFile(join(queue.uploads, name)); res.writeHead(200, { 'Content-Type': IMAGE_TYPES[name.split('.').pop()] }).end(body); } catch { res.writeHead(404).end(); }
       return;
+    }
+    if (req.url === '/api/files' && req.method === 'POST') {
+      const send = (code, body) => res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(body));
+      if (req.headers['x-plaindesk'] !== '1' || !folderFiles || origin !== 'http://' + host || req.headers['content-type'] !== 'application/json') return send(403, {});
+      const chunks = []; let length = 0;
+      for await (const chunk of req) { length += chunk.length; if (length > 1000000) return send(413, { error: 'This text is too large.' }); chunks.push(chunk); }
+      try { return send(200, folderFiles(JSON.parse(Buffer.concat(chunks).toString()))); }
+      catch (err) { return send(400, { error: err.code || err instanceof SyntaxError ? 'That did not work' + (err.code ? ' (' + err.code + ')' : '') + '.' : err.message, ...(err.conflict ? { conflict: true } : {}) }); }
     }
     if (req.url === '/api/export-chat' && req.method === 'POST') {
       // Save a chat as a Markdown file in Downloads and show it in Finder.
@@ -346,7 +370,7 @@ export function workspaceBridge(current, registry, data) {
     registry, addProject: path => current().addProject(path),
     snapshot: () => current().snapshot(),
     dispatch: action => current().dispatch(action),
-    schedule: action => current().schedule(action),
+    schedule: action => current().schedule(action), scheduleSettings: () => current().scheduleSettings?.(), busyIn: project => current().busyIn(project),
     usage: () => current().usage(), alerts: () => current().alerts(), checkClaude: model => current().checkClaude(model),
     sessionIds: () => current().sessionIds(), uploads: join(data, 'uploads')
   };
@@ -363,7 +387,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const port = process.env.PORT === undefined ? 4280 : Number(process.env.PORT);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid PORT');
   // PLAINDESK_DATA moves the saved state (chats, tasks, rules) elsewhere, for example to try a test copy.
-  const data = process.env.PLAINDESK_DATA || join(homedir(), '.plaindesk');
+  const data = dataFolder();
   const paths = process.env.PLAINDESK_PROJECTS ? process.env.PLAINDESK_PROJECTS.split(delimiter) : [...startFolders({ home: homedir(), data, app: realpathSync(join(dirname(root), '..')) }), ...process.argv.slice(2)];
   const projects = [...new Set(paths.filter(Boolean).map(p => {
     const dir = realpathSync(p);
@@ -383,7 +407,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   server.listen(port, '127.0.0.1', () => {
     mkdirSync(data, { recursive: true, mode: 0o700 });
     trackChildren(join(data, 'running.json'));
-    queue = createQueue({ projects, file: join(data, 'workspace.json'), runAgent, runSession });
+    // Undo also works in folders that do not use git.
+    keepHistories(join(data, 'history'));
+    // A service saved before Plaindesk kept this note: read it once.
+    if (process.platform === 'darwin' && !process.env.PLAINDESK_DATA && !compatible.info()) compatible({ op: 'status' }).catch(() => {});
+    queue = createQueue({ projects, file: join(data, 'workspace.json'), ...engines({ runAgent, runSession, service: compatible }), nameOf: compatible.nameOf });
+    queue.beginSchedules();
     console.log(`Plaindesk listening on http://127.0.0.1:${server.address().port}`);
   });
 }

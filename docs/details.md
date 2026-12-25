@@ -14,7 +14,13 @@ Pick the model and the thinking effort in the message box. Effort is a slider wi
 
 **Show thinking** opens a section with what the AI did while it worked: files it read, searches, commands, and its thinking when the tool shares it. Claude Code and Codex report steps; Gemini and local models only send the answer.
 
-**Helper** sends smaller jobs to another model. The main model may hand over up to three jobs, the helper does them (it can read the folder but not change it; a local helper gets only what the job says), and the main model writes the final answer. Not available side by side.
+Answers show code in colour, tables, formulas written in LaTeX (`$x^2$`, `$$ … $$`) and Mermaid diagrams: flowcharts, sequence diagrams, pie charts, and bar or line charts. What Plaindesk cannot draw stays visible as text.
+
+Point at one of your messages and press **Edit** to send it again in other words. The last message is replaced; an earlier one, or one that changed files, goes into a new chat, so nothing is lost. **Branch** under an answer starts a new chat with everything up to there. A dot in the chat list marks a new reply; **Mark as unread** is in the ⋯ menu. When Claude Code or Codex keeps a to-do list, it shows above the message box. Text size and the font of replies are in Settings → Appearance.
+
+**Folder** at the top opens the files of the chat's folder next to it: browse, open, change and save text files, make files and folders, rename and undo (until Plaindesk restarts). The same limits as for an AI apply: nothing hidden, no secret-looking files, up to 128 KB. A file that changed since you opened it is never replaced without asking, and nothing can be changed while an AI works in that folder.
+
+**Helper** sends smaller jobs to another model. The main model may hand over up to three jobs, the helper does them at the same time (it can read the folder but not change it; a local helper gets only what the job says), and the main model writes the final answer. Not available side by side.
 
 ## Sessions: Claude Code and Codex remember the chat
 
@@ -22,13 +28,14 @@ A Claude Code or Codex chat is a real session of that tool. The first message st
 
 ## Agent mode
 
-Turn on **Agent mode** under More options (Claude Code and Codex, single chats). The tool then works in the chosen folder like it does in Terminal:
+Turn on **Agent mode** under More options (single chats, with Claude Code, Codex, a local Ollama model that can use tools, or your own AI service). The tool then works in the chosen folder like it does in Terminal:
 
 - **Claude Code** can read and change ordinary files in the chosen folder. Agent mode loads your Claude settings, hooks, skills and connected tools. Check command requests in chat before choosing **Allow once**. Permissions you already granted in Claude can take effect independently.
 - **Ultracode** on compatible Claude models enables Agent mode and lets Claude start a team for this chat. Helpers can use more of your plan. Keep the window open for questions. Stop tries to end the command tree, including helpers in separate process groups. If the system blocks process listing, detached commands can survive Stop.
 - **Allow everything** lets Claude run commands in this chat without asking. Those commands can reach outside the folder, publish work or send messages. Undo cannot reverse those actions. Requests for connected tools that Claude forwards to Plaindesk still need approval. You can block those requests under **Settings → More connections → Connected tools (MCP)**.
 - **Codex** cannot ask in the middle of a run, so it works inside its sandbox: it may change files and run commands in the folder only, with no internet and no access to shared temporary folders. Your Codex settings (its MCP servers and plugins) are not loaded, because those would run outside the sandbox.
-- After each reply you see which files changed and the diff. **Undo these changes** puts them back. Plaindesk takes a git snapshot before and after each turn with its own temporary index, so your staged files, branches and stash are never touched. Undo refuses if a file was changed again since. Files git ignores (like .env or build output) are not covered, and folders without git get no Undo.
+- **Local models and your own service** use Plaindesk's own small set of tools: list, read, search, write, change and move files, make a Word, Excel or PowerPoint file, and run a command. Every command waits for your yes and does not get your keys from Plaindesk's settings; once allowed, a command can do anything you can. Files that seem to hold a key or password are never read. With your own service, the files it reads are sent to that service. Small local models make more mistakes, so look at the changes.
+- After each reply you see which files changed and the diff. **Undo these changes** puts them back. Plaindesk takes a git snapshot before and after each turn with its own temporary index, so your staged files, branches and stash are never touched. Undo refuses if a file was changed again since. Files git ignores (like .env or build output) are not covered, and in a folder without git Plaindesk keeps its own private history for Undo in `~/.plaindesk` (folders up to 200 MB).
 - One agent works in a folder at a time, and not while a task is running there. If Plaindesk quits, any tool it started is stopped at the next start.
 
 ## Pictures
@@ -105,7 +112,7 @@ Claude runs with read-only tools (Read, Glob, Grep), Codex in a read-only sandbo
 
 ## macOS app
 
-With Node.js 22 or newer and Apple's command line tools (`xcode-select --install`), run `bash app/macos/build.sh` and open `app/macos/build/Plaindesk.app`. It starts Ollama if installed, opens a window on port 4280, and shows notifications for reviews and finished tasks. Closing the window (or Quit) closes Plaindesk completely, and opening it again starts fresh. If an AI is still working when you close the window, you choose: let it finish in the background (the app stays in the menu bar and tells you when it is done) or stop it. Rebuild after an update, or if Node or this folder moves.
+With Node.js 22 or newer and Apple's command line tools (`xcode-select --install`), run `bash app/macos/build.sh` and open `app/macos/build/Plaindesk.app`. It starts Ollama if installed, opens a window on port 4280, and shows notifications for reviews and finished tasks. Closing the window (or Quit) closes Plaindesk completely, and opening it again starts fresh. The exception is **Settings → Scheduled jobs → Stay in the menu bar when I close the window, while a job is on**: then only Quit closes it. If an AI is still working when you close the window, you choose: let it finish in the background (the app stays in the menu bar and tells you when it is done) or stop it. Rebuild after an update, or if Node or this folder moves.
 
 To start Plaindesk at login and bring it back if it crashes or is killed, run `bash app/macos/keep-alive.sh` (it watches `~/Applications/Plaindesk.app`; pass another path if the app is elsewhere). Quit from the menu still quits it until the next login. Only one menu app runs at a time. `bash app/macos/keep-alive.sh --remove` takes it away.
 

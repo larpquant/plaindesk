@@ -1,10 +1,15 @@
 // Turns an AI reply (Markdown) into page HTML: headings, lists, tables, quotes, code, bold, italics and links.
 // Everything the AI wrote is escaped with `esc`; only the tags written here reach the page, and only http(s) links.
+import { highlight } from './highlight.js'
+import { math } from './math.js'
+import { diagram } from './diagram.js'
 const DEPTH = 8
 const link = (url, text) => `<a href="${url}" rel="noopener noreferrer" target="_blank">${text}</a>`
 // A web address may hold one level of brackets, as in https://en.wikipedia.org/wiki/Orbit_(film).
 const WEB = /https?:\/\/(?:[^\s<>"'`()]|\([^\s<>"'`()]*\))+/.source
 const INLINE = new RegExp([
+  // Formulas: \( … \), $$ … $$, and $ … $ when it cannot be an amount of money or a name such as $HOME.
+  /\\\((?<tex>[^\n]{1,1500}?)\\\)|\$\$(?<tex2>[^$\n]{1,1500})\$\$|(?<![\w$\\])\$(?=[^\s$])(?<tex3>[^$\n`]{0,600}?[^\s$\\`])\$(?![\w$])/,
   /\\(?<plain>[\\`*_{}[\]()#+.!|~<>-])/,
   /``(?<code2>[^\n]{1,300}?)``(?!`)|`(?<code>[^`\n]+)`/,
   /!?\[(?<name>[^[\]\n]{1,300})\]\((?:(?<url>WEB)(?:\s+"[^"\n]{0,200}")?|(?<file>(?=[^()\s]*[./])[^\s<>"'`():]{1,300}(?::\d+(?:[-:]\d+)?)?))\)/,
@@ -24,7 +29,9 @@ function inline(text, esc, { cell = false, linked = false } = {}) {
     const g = m.groups, bold = g.bold ?? g.bold2, italic = g.italic ?? g.italic2, code = g.code ?? g.code2?.trim()
     out += esc(text.slice(at, m.index))
     at = m.index + m[0].length
-    if (g.plain != null) out += esc(g.plain)
+    const tex = g.tex ?? g.tex2 ?? g.tex3
+    if (tex != null) out += (g.tex3 == null || !/\s/.test(tex) || /[\\^_=+<>{}]/.test(tex)) && math(tex, esc) || esc(m[0])
+    else if (g.plain != null) out += esc(g.plain)
     else if (code != null) out += `<code>${esc(code)}</code>`
     else if (linked && (g.url ?? g.file ?? g.bare) != null) out += esc(m[0])
     else if (g.url != null) out += link(esc(g.url), inline(g.name, esc, { cell, linked: true }))
@@ -42,6 +49,21 @@ function inline(text, esc, { cell = false, linked = false } = {}) {
 const indent = line => line.length - line.trimStart().length
 const strip = (line, n) => line.slice(Math.min(n, indent(line)))
 const fence = line => /^\s*(`{3,}|~{3,})[^`]*$/.exec(line)?.[1]
+// A formula on lines of its own: $$ … $$ or \[ … \]. Gives the formula and the first line after it.
+const formula = (lines, i) => {
+  const open = /^\s*(\$\$|\\\[)/.exec(lines[i])?.[1]
+  if (!open) return null
+  const close = open === '$$' ? '$$' : '\\]', part = []
+  let rest = lines[i].trim().slice(2)
+  for (let n = i; n < lines.length && n < i + 60; rest = lines[++n]) {
+    if (rest == null || (n > i && !rest.trim() && !part.join('').trim())) return null
+    const at = rest.indexOf(close)
+    if (at >= 0) return rest.slice(at + 2).replace(/^[.,;]/, '').trim() ? null : { tex: [...part, rest.slice(0, at)].join('\n'), next: n + 1 }
+    part.push(rest)
+  }
+  return null
+}
+const codeBox = (html) => `<pre class="chat-code"><button type="button" class="copy-code">Copy</button><code>${html}</code></pre>`
 const heading = line => /^ {0,3}(#{1,6})\s+(\S.*)$/.exec(line)
 const rule = line => /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)
 const item = line => /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(\S.*)$/.exec(line)
@@ -57,21 +79,25 @@ function blocks(lines, esc, depth) {
   if (depth > DEPTH) return `<p>${lines.map(l => inline(l.trim(), esc)).join('<br>')}</p>`
   let out = '', i = 0
   // Does this line start something other than a paragraph?
-  const starts = n => fence(lines[n]) || heading(lines[n]) || rule(lines[n]) || /^\s*>/.test(lines[n]) || table(lines[n], lines[n + 1])
+  const starts = n => fence(lines[n]) || heading(lines[n]) || rule(lines[n]) || /^\s*>/.test(lines[n]) || table(lines[n], lines[n + 1]) || formula(lines, n)
   while (i < lines.length) {
     const line = lines[i]
     if (!line.trim()) { i++; continue }
     const mark = fence(line)
     if (mark) {
-      const code = [], pad = indent(line)
+      const code = [], pad = indent(line), lang = line.trim().slice(mark.length).trim().split(/[\s{:,]/)[0]
+      let closed = false
       for (i++; i < lines.length; i++) {
         const t = lines[i].trim()
-        if (t.length >= mark.length && t === mark[0].repeat(t.length)) { i++; break }
+        if (t.length >= mark.length && t === mark[0].repeat(t.length)) { i++; closed = true; break }
         code.push(strip(lines[i], pad))
       }
-      out += `<pre class="chat-code"><button type="button" class="copy-code">Copy</button><code>${esc(code.join('\n'))}</code></pre>`
+      const text = code.join('\n'), drawn = closed && lang.toLowerCase() === 'mermaid' && diagram(text, esc)
+      out += drawn ? `<figure class="diagram-box"><div class="diagram-view">${drawn}</div><details><summary>Show as text</summary>${codeBox(esc(text))}</details></figure>` : codeBox(highlight(text, lang, esc))
       continue
     }
+    const eq = formula(lines, i)
+    if (eq) { const drawn = math(eq.tex, esc, true); out += drawn ? `<div class="formula">${drawn}</div>` : codeBox(esc(eq.tex.trim())); i = eq.next; continue }
     const head = heading(line)
     if (head) { const h = 'h' + Math.min(head[1].length + 2, 5); out += `<${h}>${inline(head[2].trim(), esc)}</${h}>`; i++; continue }
     if (rule(line)) { out += '<hr>'; i++; continue }

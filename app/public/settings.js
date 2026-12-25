@@ -19,11 +19,15 @@ export const settingsHtml = (state, esc, interval, failed) => `<div id="settings
     </fieldset>
     <label><span>Accent color</span><select id="accent-choice"><option value="green">Green</option><option value="blue">Blue</option><option value="plum">Plum</option><option value="earth">Earth</option></select></label>
     <label><span>Chat width</span><select id="width-choice"><option value="narrow">Narrow</option><option value="standard">Standard</option><option value="wide">Wide</option></select></label>
+    <label><span>Text size in chats</span><select id="text-choice"><option value="small">Small</option><option value="standard">Standard</option><option value="large">Large</option><option value="larger">Larger</option></select></label>
+    <label><span>Font of replies</span><select id="font-choice"><option value="system">System</option><option value="serif">Serif</option><option value="rounded">Rounded</option></select></label>
     <label for="quiet"><span>Reduce motion<small>Minimize transitions and animated indicators.</small></span><input type="checkbox" role="switch" id="quiet"></label>
     <div><span>Keyboard shortcuts</span><button type="button" class="secondary" id="show-keys">View shortcuts</button></div></section>
   <section id="schedule-panel"><details class="fold"><summary>Scheduled jobs</summary>
-    <p>Only while a Plaindesk window is open and this computer is awake. Times display in your local zone. Missed runs are not replayed.</p>
-    <p>Ollama uses text only. Claude and Codex run read-only and can send folder contents to their services. No command approvals. Continuing a chat includes recent messages and appends the answer if the chat stays idle.</p>
+    <p>Jobs run while Plaindesk is running and this computer is awake, also when no window is open. Times display in your local zone.</p>
+    <label class="check-row"><input type="checkbox" id="schedule-background"> <span>Stay in the menu bar when I close the window, while a job is on<small>Off: closing the window of the Mac app quits Plaindesk, and jobs wait until you open it again.</small></span></label>
+    <label class="check-row"><input type="checkbox" id="schedule-awake"> <span>Keep this Mac awake while a job is on<small>The screen may still turn off. Closing the lid still puts it to sleep. Uses more battery.</small></span></label>
+    <p>Ollama and your own service use text only. Claude and Codex run read-only and can send folder contents to their services. No command approvals. Continuing a chat includes recent messages and appends the answer if the chat stays idle.</p>
     <div id="schedule-form"></div><p role="status"></p><div id="schedule-history"></div>
   </details></section>
   <section><details class="fold"><summary>Assistant skills</summary>

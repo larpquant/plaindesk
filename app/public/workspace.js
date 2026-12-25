@@ -4,6 +4,7 @@ import {projects, prefillProject, checks, checkOptions, teamBoard, bindHelpers} 
 import {anyReady, bestAssistant, setupHtml, bindSetup, copyText} from './setup.js'
 import {savedDrafts} from './drafts.js'
 import {closePreview} from './preview.js'
+import { closeFiles } from './files.js'
 import {choiceHtml, bindChoice, choiceValues, choiceButton} from './job-choice.js'
 const root = document.querySelector('#workspace')
 const connection = document.createElement('div')
@@ -67,7 +68,7 @@ export function workspace(next, helpers) {
   clearTimeout(timer)
   page=next
   if(page!=='Tasks')requestedTask=null
-  if(page!=='Chat')closePreview()
+  if(page!=='Chat'){closePreview();closeFiles()}
   root.hidden=!['Tasks','Memory','Chat','Project mode'].includes(page)
   delete root.dataset.key
   clearConnection()

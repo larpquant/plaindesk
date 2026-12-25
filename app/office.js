@@ -90,7 +90,143 @@ const rel = schema + 'officeDocument/2006/relationships';
 const relationships = entries => '<Relationships xmlns="' + schema + 'package/2006/relationships">' +
   entries.map(([type, path], i) => '<Relationship Id="rId' + (i+1) + '" Type="' + rel + '/' + type + '" Target="' + path + '"/>').join('') + '</Relationships>';
 
-export function writeOffice(text, format) {
+// Bold, italic, code and links inside a line of a Word document.
+function runs(line, header = false) {
+  // Word wants each property once and in this order.
+  const run = (t, { bold = header, italic = false, code = false } = {}) => { const props = (code ? '<w:rFonts w:ascii="Menlo" w:hAnsi="Menlo"/>' : '') + (bold ? '<w:b/>' : '') + (italic ? '<w:i/>' : ''); return t ? '<w:r>' + (props ? '<w:rPr>' + props + '</w:rPr>' : '') + '<w:t xml:space="preserve">' + escape(t) + '</w:t></w:r>' : ''; };
+  let out = '', at = 0;
+  for (const m of line.matchAll(/\*\*(?=\S)(.+?)(?<=\S)\*\*|(?<![\w*])\*(?=[^\s*])([^*]+?)(?<=\S)\*(?![\w*])|`([^`]+)`|\[([^\]]+)\]\((https?:[^\s)]+)\)/g)) {
+    out += run(line.slice(at, m.index)); at = m.index + m[0].length;
+    out += m[1] ? run(m[1], { bold: true }) : m[2] ? run(m[2], { italic: true }) : m[3] ? run(m[3], { code: true }) : run(m[4] === m[5] ? m[4] : m[4] + ' (' + m[5] + ')');
+  }
+  return out + run(line.slice(at));
+}
+const cellsOf = line => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replaceAll('\\|', '|'));
+// Markdown as people and assistants write it: headings, lists, tables, quotes and code. Every other line is a paragraph.
+function wordBody(lines) {
+  const p = (props, content) => '<w:p>' + (props ? '<w:pPr>' + props + '</w:pPr>' : '') + content + '</w:p>';
+  let out = '', numbers = 0, counting = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    let m;
+    if ((m = /^\s*(```+|~~~+)/.exec(line)) && lines.slice(i + 1).some(l => l.trim() === m[1])) {
+      for (i++; lines[i].trim() !== m[1]; i++) out += p('<w:pStyle w:val="Code"/>', '<w:r><w:t xml:space="preserve">' + escape(lines[i]) + '</w:t></w:r>');
+      counting = false; continue;
+    }
+    if (line.includes('|') && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(lines[i + 1] ?? '') && lines[i + 1].includes('|')) {
+      const rows = [cellsOf(line)];
+      for (i += 2; i < lines.length && lines[i].includes('|') && lines[i].trim(); i++) rows.push(cellsOf(lines[i]));
+      i--;
+      const columns = rows[0].length, wide = Math.floor(9360 / columns);
+      check(columns <= 60);
+      out += '<w:tbl><w:tblPr><w:tblStyle w:val="Grid"/><w:tblW w:w="' + wide * columns + '" w:type="dxa"/>' + tableLines + '</w:tblPr><w:tblGrid>' + ('<w:gridCol w:w="' + wide + '"/>').repeat(columns) + '</w:tblGrid>' +
+        rows.map((row, r) => '<w:tr>' + (r ? '' : '<w:trPr><w:tblHeader/></w:trPr>') + Array.from({ length: columns }, (_, c) => '<w:tc><w:tcPr><w:tcW w:w="' + wide + '" w:type="dxa"/></w:tcPr>' + p('<w:spacing w:after="40"/>', runs(row[c] ?? '', !r)) + '</w:tc>').join('') + '</w:tr>').join('') + '</w:tbl>' + p('', '');
+      counting = false; continue;
+    }
+    if ((m = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line))) { out += p('<w:pStyle w:val="Heading' + Math.min(m[1].length, 3) + '"/>', runs(m[2])); counting = false; }
+    else if ((m = /^(\s*)[-*+•]\s+(.*)$/.exec(line))) out += p('<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="' + Math.min(Math.floor(m[1].replaceAll('\t', '  ').length / 2), 2) + '"/><w:numId w:val="1"/></w:numPr>', runs(m[2].replace(/^\[([ xX])\]\s+/, (_, x) => x === ' ' ? '☐ ' : '☑ ')));
+    else if ((m = /^\s*(\d{1,3})[.)]\s+(.*)$/.exec(line))) { if (!counting || m[1] === '1') { numbers++; counting = true; } out += p('<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="' + (numbers + 1) + '"/></w:numPr>', runs(m[2])); }
+    else if ((m = /^\s*>\s?(.*)$/.exec(line))) out += p('<w:pStyle w:val="Quote"/>', runs(m[1]));
+    else { if (line.trim()) counting = false; out += p(line.trim() ? '' : '<w:spacing w:after="0" w:line="120" w:lineRule="exact"/>', runs(line)); }
+  }
+  return { body: out, numbers };
+}
+const tableLines = '<w:tblBorders>' + ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(side => '<w:' + side + ' w:val="single" w:sz="4" w:space="0" w:color="BFC4CA"/>').join('') + '</w:tblBorders>';
+const wordStyles = w => {
+  const style = (type, id, name, inner, based = 'Normal') => '<w:style w:type="' + type + '" w:styleId="' + id + '"' + (id === 'Normal' ? ' w:default="1"' : '') + '><w:name w:val="' + name + '"/>' + (id === 'Normal' ? '' : '<w:basedOn w:val="' + based + '"/>') + inner + '</w:style>';
+  const head = (n, size) => style('paragraph', 'Heading' + n, 'heading ' + n, '<w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="' + (400 - n * 60) + '" w:after="100"/><w:outlineLvl w:val="' + (n - 1) + '"/></w:pPr><w:rPr><w:b/><w:sz w:val="' + size + '"/></w:rPr>');
+  return '<w:styles ' + w + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="269" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
+    style('paragraph', 'Normal', 'Normal', '') + head(1, 36) + head(2, 28) + head(3, 24) +
+    style('paragraph', 'ListParagraph', 'List Paragraph', '<w:pPr><w:spacing w:after="60"/><w:ind w:left="720"/></w:pPr>') +
+    style('paragraph', 'Quote', 'Quote', '<w:pPr><w:ind w:left="480"/></w:pPr><w:rPr><w:i/><w:color w:val="55606B"/></w:rPr>') +
+    style('paragraph', 'Code', 'Code', '<w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F3F4F5"/><w:spacing w:after="0"/></w:pPr><w:rPr><w:rFonts w:ascii="Menlo" w:hAnsi="Menlo"/><w:sz w:val="18"/></w:rPr>') +
+    '<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/></w:style>' +
+    style('table', 'Grid', 'Table Grid', '<w:tblPr>' + tableLines + '<w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr>', 'TableNormal') + '</w:styles>';
+};
+const wordNumbers = (w, count) => {
+  const level = (n, kind, text) => '<w:lvl w:ilvl="' + n + '"><w:start w:val="1"/><w:numFmt w:val="' + kind + '"/><w:lvlText w:val="' + text + '"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="' + (n + 1) * 480 + '" w:hanging="320"/></w:pPr></w:lvl>';
+  return '<w:numbering ' + w + '><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>' + [0, 1, 2].map(n => level(n, 'bullet', ['•', '–', '•'][n])).join('') + '</w:abstractNum><w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="hybridMultilevel"/>' + level(0, 'decimal', '%1.') + '</w:abstractNum>' +
+    '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>' + Array.from({ length: count }, (_, i) => '<w:num w:numId="' + (i + 2) + '"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>').join('') + '</w:numbering>';
+};
+
+const letters = n => { let s = ''; for (n++; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; };
+const columnOf = s => [...s].reduce((n, c) => n * 26 + c.charCodeAt() - 64, 0) - 1;
+const numeric = v => /^-?(?:0|[1-9]\d{0,14})(?:\.\d{1,12})?$/.test(v);
+// A formula is only written as one when Plaindesk can work it out itself: arithmetic, cells of the same sheet and these
+// functions. The result goes into the file, so other readers see it too. Everything else (a formula that opens a link or
+// starts a program) stays plain text.
+const FUNCTIONS = { SUM: v => v.reduce((a, b) => a + b, 0), AVERAGE: v => v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN, MIN: v => v.length ? Math.min(...v) : 0, MAX: v => v.length ? Math.max(...v) : 0, COUNT: v => v.length, ABS: v => Math.abs(v[0]), SQRT: v => Math.sqrt(v[0]) };
+export function calculate(rows) {
+  const done = new Map(), busy = new Set();
+  let work = 0;
+  const valueAt = (c, r) => {
+    const text = rows[r]?.[c] ?? '', id = c + ':' + r;
+    if (++work > 500000) throw Error();
+    if (!text.startsWith('=')) return numeric(text.trim()) ? Number(text) : null;
+    if (done.has(id)) return done.get(id);
+    if (busy.has(id) || busy.size > 200) throw Error();
+    busy.add(id);
+    try { const v = evaluate(text.slice(1)); done.set(id, v); return v; } finally { busy.delete(id); }
+  };
+  function evaluate(source) {
+    const tokens = source.match(/\s+|\$?[A-Za-z]{1,3}\$?\d{1,5}(?![\w(])|[A-Za-z]+(?=\()|\d+(?:\.\d+)?|[-+*/^(),:]|[\s\S]/g)?.filter(t => t.trim()) || [];
+    let i = 0;
+    const cell = t => { const m = /^\$?([A-Z]{1,3})\$?(\d{1,5})$/.exec(t?.toUpperCase() ?? ''); if (!m || m[2] === '0') throw Error(); return [columnOf(m[1]), m[2] - 1]; };
+    const sum = () => { let v = product(); while (tokens[i] === '+' || tokens[i] === '-') v = tokens[i++] === '+' ? v + product() : v - product(); return v; };
+    const product = () => { let v = power(); while (tokens[i] === '*' || tokens[i] === '/') v = tokens[i++] === '*' ? v * power() : v / power(); return v; };
+    const power = () => { let v = one(); while (tokens[i] === '^') { i++; v **= one(); } return v; };
+    const need = t => { if (tokens[i++] !== t) throw Error(); };
+    function one() {
+      const t = tokens[i++];
+      if (t === undefined) throw Error();
+      if (t === '-') return -one();
+      if (t === '+') return one();
+      if (t === '(') { const v = sum(); need(')'); return v; }
+      if (/^\d/.test(t)) return Number(t);
+      if (tokens[i] !== '(') return valueAt(...cell(t)) ?? 0;
+      const name = t.toUpperCase();
+      i++;
+      if (name === 'ROUND') { const v = sum(); need(','); const d = 10 ** sum(); need(')'); return Math.sign(v) * Math.round(Math.abs(v) * d + 1e-9) / d; }
+      if (!Object.hasOwn(FUNCTIONS, name)) throw Error();
+      const values = [];
+      do {
+        if (tokens[i + 1] === ':') {
+          const [c1, r1] = cell(tokens[i]), [c2, r2] = cell(tokens[i + 2]);
+          i += 3;
+          if ((Math.abs(c2 - c1) + 1) * (Math.abs(r2 - r1) + 1) > 50000) throw Error();
+          for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); r++) for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); c++) { const v = valueAt(c, r); if (v !== null) values.push(v); }
+        } else values.push(sum());
+      } while (tokens[i] === ',' && ++i);
+      need(')');
+      return FUNCTIONS[name](values);
+    }
+    const v = sum();
+    if (i !== tokens.length || !Number.isFinite(v)) throw Error();
+    return Number(v.toPrecision(15));
+  }
+  return (c, r) => { try { return valueAt(c, r); } catch { return null; } };
+}
+function sheet(rows, formulas) {
+  const value = formulas ? calculate(rows) : null, wide = [];
+  const header = rows.length > 1 && rows[0].length > 1 && rows[0].every(v => v.trim() && !numeric(v.trim()) && !v.startsWith('='));
+  const data = rows.map((row, r) => {
+    check(row.length <= 16384);
+    return '<row r="' + (r + 1) + '">' + row.map((v, c) => {
+      wide[c] = Math.max(wide[c] ?? 6, Math.min(60, Math.max(...v.split('\n').map(l => l.length)) + 2));
+      const at = ' r="' + letters(c) + (r + 1) + '"', result = value && v.startsWith('=') ? value(c, r) : null;
+      if (result !== null) return '<c' + at + '><f>' + escape(v.slice(1).trim()) + '</f><v>' + result + '</v></c>';
+      if (numeric(v)) return '<c' + at + '><v>' + v + '</v></c>';
+      return '<c' + at + (header && !r ? ' s="1"' : v.includes('\n') ? ' s="2"' : '') + ' t="inlineStr"><is><t xml:space="preserve">' + escape(v) + '</t></is></c>';
+    }).join('') + '</row>';
+  }).join('');
+  return (header ? '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' : '') +
+    (wide.length ? '<cols>' + wide.map((w, c) => '<col min="' + (c + 1) + '" max="' + (c + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols>' : '') + '<sheetData>' + data + '</sheetData>';
+}
+const sheetStyles = ns => '<styleSheet ' + ns + '><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF1F3"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+  '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF9AA3AB"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+  '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf></cellXfs></styleSheet>';
+
+export function writeOffice(text, format, { formulas = false } = {}) {
   check(typeof text === 'string' && text.trim() && text.length <= 524288 && !/[\0-\x08\x0b\x0c\x0e-\x1f]/.test(text));
   if (['odt','ods'].includes(format)) return exportOpenDocument(text,format);
   const parts = {};
@@ -103,18 +239,19 @@ export function writeOffice(text, format) {
   check(lines.length <= 20000);
   if (format === 'docx') {
     main = 'word/document.xml';
-    add(main, 'wordprocessingml.document.main', '<w:document xmlns:w="' + schema + 'wordprocessingml/2006/main"><w:body>' +
-      lines.map(line => '<w:p><w:r><w:t xml:space="preserve">' + escape(line) + '</w:t></w:r></w:p>').join('') + '</w:body></w:document>');
+    const w = 'xmlns:w="' + schema + 'wordprocessingml/2006/main"', { body, numbers } = wordBody(lines);
+    add(main, 'wordprocessingml.document.main', '<w:document ' + w + '><w:body>' + body +
+      '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>');
+    add('word/styles.xml', 'wordprocessingml.styles', wordStyles(w));
+    add('word/numbering.xml', 'wordprocessingml.numbering', wordNumbers(w, numbers));
+    parts['word/_rels/document.xml.rels'] = relationships([['styles', 'styles.xml'], ['numbering', 'numbering.xml']]);
   } else if (format === 'xlsx') {
     main = 'xl/workbook.xml';
     const ns = 'xmlns="' + schema + 'spreadsheetml/2006/main"';
     add(main, 'spreadsheetml.sheet.main', '<workbook ' + ns + ' xmlns:r="' + rel + '"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>');
-    parts['xl/_rels/workbook.xml.rels'] = relationships([['worksheet','worksheets/sheet1.xml']]);
-    add('xl/worksheets/sheet1.xml', 'spreadsheetml.worksheet', '<worksheet ' + ns + '><sheetData>' +
-      rowsOf(text).map(row => {
-        check(row.length <= 16384);
-        return '<row>' + row.map(value => '<c t="inlineStr"><is><t xml:space="preserve">' + escape(value) + '</t></is></c>').join('') + '</row>';
-      }).join('') + '</sheetData></worksheet>');
+    parts['xl/_rels/workbook.xml.rels'] = relationships([['worksheet','worksheets/sheet1.xml'], ['styles','styles.xml']]);
+    add('xl/styles.xml', 'spreadsheetml.styles', sheetStyles(ns));
+    add('xl/worksheets/sheet1.xml', 'spreadsheetml.worksheet', '<worksheet ' + ns + '>' + sheet(rowsOf(text), formulas) + '</worksheet>');
   } else {
     check(format === 'pptx');
     main = 'ppt/presentation.xml';
@@ -130,7 +267,7 @@ export function writeOffice(text, format) {
 function presentation(parts, add, slides) {
   check(slides.length <= 100);
   const ns = 'xmlns:p="' + schema + 'presentationml/2006/main" xmlns:a="' + schema + 'drawingml/2006/main" xmlns:r="' + rel + '"';
-  const tree = shapes => '<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name="Group"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>' + shapes + '</p:spTree></p:cSld>';
+  const tree = shapes => '<p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name="Group"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>' + shapes + '</p:spTree></p:cSld>';
   const links = [['slideMaster','slideMasters/slideMaster1.xml']];
   let ids = '';
   slides.forEach((slide, i) => {
@@ -138,8 +275,17 @@ function presentation(parts, add, slides) {
     check(lines.length <= 12 && slide.length <= 700);
     ids += '<p:sldId id="' + (256+i) + '" r:id="rId' + (i+2) + '"/>';
     links.push(['slide','slides/' + file]);
-    const shape = '<p:sp><p:nvSpPr><p:cNvPr id="2" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="550000" y="450000"/><a:ext cx="11000000" cy="5900000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr><a:normAutofit/></a:bodyPr><a:lstStyle/>' +
-      lines.map((line,j) => '<a:p><a:r><a:rPr sz="' + (j ? '1900' : '3400') + '"><a:solidFill><a:srgbClr val="203247"/></a:solidFill></a:rPr><a:t>' + escape(line) + '</a:t></a:r></a:p>').join('') + '</p:txBody></p:sp>';
+    const paragraph = (line, title) => {
+      const bullet = !title && /^(\s*)[-*•]\s+(.*)$/.exec(line), words = (bullet ? bullet[2] : title ? line.replace(/^#{1,6}\s+/, '') : line).replace(/\*\*(.+?)\*\*/g, '$1');
+      const deep = bullet ? Math.min(Math.floor(bullet[1].length / 2), 2) : 0;
+      return '<a:p>' + (title ? '' : bullet ? '<a:pPr marL="' + (342900 + deep * 400000) + '" indent="-342900"><a:spcAft><a:spcPts val="700"/></a:spcAft><a:buFont typeface="Arial"/><a:buChar char="•"/></a:pPr>' : '<a:pPr><a:spcAft><a:spcPts val="700"/></a:spcAft></a:pPr>') +
+        '<a:r><a:rPr lang="en-US" sz="' + (title ? '3400' : '2000') + '"' + (title ? ' b="1"' : '') + '><a:solidFill><a:srgbClr val="203247"/></a:solidFill></a:rPr><a:t>' + escape(words) + '</a:t></a:r></a:p>';
+    };
+    const box = (id, name, kind, y, height, anchor, list, title) => '<p:sp><p:nvSpPr><p:cNvPr id="' + id + '" name="' + name + '"/>' + kind + '</p:nvSpPr><p:spPr><a:xfrm><a:off x="650000" y="' + y + '"/><a:ext cx="10890000" cy="' + height + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr anchor="' + anchor + '"><a:normAutofit/></a:bodyPr><a:lstStyle/>' + list.map(l => paragraph(l, title)).join('') + '</p:txBody></p:sp>';
+    // A slide with a title only has it in the middle.
+    const alone = lines.length === 1;
+    const shape = box(2, 'Title', '<p:cNvSpPr/><p:nvPr><p:ph type="title"/></p:nvPr>', alone ? 2500000 : 420000, alone ? 1800000 : 1100000, alone ? 'ctr' : 'b', lines.slice(0, 1), true) +
+      (alone ? '' : box(3, 'Text', '<p:cNvSpPr txBox="1"/><p:nvPr/>', 1700000, 4600000, 't', lines.slice(1), false));
     add('ppt/slides/' + file, 'presentationml.slide', '<p:sld ' + ns + '>' + tree(shape) + '</p:sld>');
     parts['ppt/slides/_rels/' + file + '.rels'] = relationships([['slideLayout','../slideLayouts/slideLayout1.xml']]);
   });

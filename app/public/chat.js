@@ -12,9 +12,10 @@ import { logo, effortNames, effortMeter, effortSlider, layEffort, moveEffort } f
 import { format } from './format.js'
 import { savedDrafts } from './drafts.js'
 import { setupHtml, bindSetup, copyText } from './setup.js'
+import { showFiles, closeFiles, followFiles, browsing as filesOpen } from './files.js'
 import { pagesOf, showPreview, closePreview, previewing, followPreview } from './preview.js'
 import { otherAgents, isOther } from './agents.js'
-const online = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', ...Object.fromEntries(otherAgents.map(a => [a.id, a.name])) }
+const online = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', service: 'Your service', ...Object.fromEntries(otherAgents.map(a => [a.id, a.name])) }
 const notes = { claude: 'Uses your Claude plan. Can read the folder you chose.', codex: 'Uses your ChatGPT plan. Can read the folder you chose.', gemini: 'Uses your Google account. Can read the folder you chose.' }
 const svg = (d, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`
 const icons = {
@@ -46,6 +47,9 @@ const starters = [
   ['Make a web page', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>', 'Make a simple, nice-looking web page about ', true],
   ['Fix a problem', '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M10 7v3m0 3h.01"/>', 'Something is not working. What happens: ']
 ]
+// One of your messages, open for editing: which chat and message, and the words so far.
+let rewriting = null, todosOpen = false
+const lookedAt = new Set()
 let closeMenu, closeSuggestions, focusAfter, browsing, refreshControls, welcomeShown = false
 let selection = 0, draftKey = 'new', uploads = 0, pictureError = ''
 const shapes = new WeakMap()
@@ -159,9 +163,17 @@ export function chat(root, state, helpers) {
       if (ok) { try { localStorage.removeItem('chat-pins') } catch {} }
     })()
   }
+  // Looking at a chat takes its "new" mark away.
+  // It goes by itself, not through `sync`: that takes one request at a time and would turn away a message you send now.
+  if (sides?.some(c => c.unread && c.status !== 'running') && document.visibilityState === 'visible' && !lookedAt.has(selected)) {
+    const id = selected
+    for (const c of sides) delete c.unread
+    lookedAt.add(id)
+    fetch('/api/workspace', { method: 'POST', headers: { 'X-Plaindesk': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'chatFlag', id, unread: false }) }).catch(() => {}).finally(() => lookedAt.delete(id))
+  }
   recents(chats, esc, () => chat(root, latest(), helpers))
 
-  const shape = () => JSON.stringify([selected, picks, head, menu, more, project, (sides || []).map(c => [c.id, c.title, c.status, c.error, c.messages?.length, Boolean(c.messages?.at(-1)?.content), c.messages?.map(m => m.changes?.status || (m.changeError ? 'x' : '')).join(), Boolean(c.messages?.at(-1)?.steps?.length), c.messages?.at(-1)?.helpers?.map(h => h.status).join(), c.messages?.map(m => (m.asks || []).map(a => a.status).join('') + (m.work?.status || '')).join(), Boolean(c.allowAll), Boolean(c.pinned), Boolean(c.archived), c.next, Boolean(c.messages?.at(-1)?.stopped)]), allowAllNew, editing, web, helperPick, agentMode, pictures, uploads, pictureError, models, projects, providers, cloud])
+  const shape = () => JSON.stringify([selected, picks, head, menu, more, project, (sides || []).map(c => [c.id, c.title, c.status, c.error, c.messages?.length, Boolean(c.messages?.at(-1)?.content), c.messages?.map(m => m.changes?.status || (m.changeError ? 'x' : '')).join(), Boolean(c.messages?.at(-1)?.steps?.length), c.messages?.at(-1)?.helpers?.map(h => h.status).join(), c.messages?.map(m => (m.asks || []).map(a => a.status).join('') + (m.work?.status || '')).join(), Boolean(c.allowAll), Boolean(c.pinned), Boolean(c.archived), c.next, c.todos, Boolean(c.messages?.at(-1)?.stopped)]), rewriting && [rewriting.id, rewriting.at], state.agentModels, allowAllNew, editing, web, helperPick, agentMode, pictures, uploads, pictureError, models, projects, providers, cloud])
   const struct = shape()
   // Same layout as before: only a reply grew, so update just that text.
   if (shapes.get(root) === struct && root.querySelector('.chat-layout')) {
@@ -201,7 +213,7 @@ export function chat(root, state, helpers) {
 
   const controls = (p, i) => {
     const provider = p.who.startsWith('local:') ? 'ollama' : p.who
-    const tab = (menu === i && browsing) || (provider === 'ollama' ? 'local' : isOther(provider) ? 'others' : provider)
+    const tab = (menu === i && browsing) || (provider === 'ollama' ? 'local' : isOther(provider) || provider === 'service' ? 'others' : provider)
     const list = cloud[tab] || [], efforts = levelsOf(p)
     const name = label(p), providerName = online[provider] || 'Ollama'
     const effortName = effortNames[p.effort] || p.effort, effortKey = 'effort-' + i
@@ -215,8 +227,10 @@ export function chat(root, state, helpers) {
       const row = (attr, value, title, note, on, off) => `<button type="button" class="menu-row ${on ? 'on' : ''}" ${attr}="${esc(value)}" aria-pressed="${on}" ${off ? 'disabled' : ''}><span><b>${esc(title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span>${on ? icons.check : ''}</button>`
       const open = more || list.findIndex(m => m.id === p.model) >= 3
       const tabs = [['claude', 'Claude', providers.claude], ['codex', 'Codex', providers.codex], ['gemini', 'Gemini', providers.gemini], ['local', 'Ollama', models.length], ['others', 'More', true]]
-      const hint = id => id === 'local' ? 'Runs on this computer with Ollama.' : id === 'others' ? 'Other agents on this computer. They can read the folder but not change it.' : id === 'gemini' && state.geminiKey ? 'Uses your Gemini key. Only gets what you type.' : notes[id]
-      const otherRows = () => [...otherAgents].sort((a, b) => Boolean(providers[b.id]) - Boolean(providers[a.id])).map(a => !providers[a.id]
+      const hint = id => id === 'local' ? 'Runs on this computer with Ollama.' : id === 'others' ? 'Your own service, and other agents on this computer.' : id === 'gemini' && state.geminiKey ? 'Uses your Gemini key. Only gets what you type.' : notes[id]
+      const serviceRows = () => providers.service ? `<p class="menu-note">Your service</p>` + modelList('service').map(m => `<div data-other="service">${row('data-model', m.id, m.name, m.note || '', p.who === 'service' && m.id === p.model)}</div>`).join('') + '<p class="menu-note">Other agents. They can read the folder but not change it.</p>'
+        : '<a class="menu-row absent" href="#settings"><span><b>Add a service with your own key</b><small>OpenAI, Anthropic, OpenRouter, DeepSeek, LM Studio and more</small></span></a>'
+      const otherRows = () => serviceRows() + [...otherAgents].sort((a, b) => Boolean(providers[b.id]) - Boolean(providers[a.id])).map(a => !providers[a.id]
         ? `<a class="menu-row absent" href="${esc(a.site)}" target="_blank" rel="noopener noreferrer"><span><b>${esc(a.name)}</b><small>Not installed. Open its website</small></span></a>`
         : modelList(a.id).length ? modelList(a.id).map(m => `<div data-other="${a.id}">${row('data-model', m.id, m.name, m.note || '', p.who === a.id && m.id === p.model)}</div>`).join('')
           : row('data-who', a.id, a.name, a.note || 'Uses the model you set up in it', p.who === a.id)).join('')
@@ -291,7 +305,7 @@ export function chat(root, state, helpers) {
     const w = m.work
     if (!w || w.status === 'working') return ''
     if (w.status === 'none') return '<p class="chat-hint">No files changed.</p>'
-    if (w.status === 'nogit') return '<p class="chat-hint">This folder has no git, so Plaindesk cannot show or undo what changed.</p>'
+    if (w.status === 'nogit') return '<p class="chat-hint">Plaindesk could not keep a copy of this folder, so it cannot show or undo what changed.</p>'
     if (w.status === 'unknown') return `<p class="chat-hint">Could not list what changed: ${esc(w.error || '')}</p>`
     const latest = c.messages.findLast(x => x.work?.status === 'done') === m
     const names = { A: 'new', M: 'changed', D: 'deleted' }
@@ -301,7 +315,7 @@ export function chat(root, state, helpers) {
       <ul class="work-files">${w.files.slice(0, 40).map(f => `<li><span>${esc(names[f.status] || f.status)}</span> ${esc(f.path)}</li>`).join('')}${w.files.length > 40 ? `<li>and ${w.files.length - 40} more</li>` : ''}</ul>
       ${w.diff ? `<details class="changes-diff work-diff" ${open ? 'open' : ''}><summary>${open ? 'Hide' : 'Show'} the changes</summary>${unified(w.diff, esc)}</details>` : ''}
       ${w.status === 'done' && latest && c.status !== 'running' ? '<div class="changes-actions"><button type="button" data-undo-work="1">Undo these changes</button></div>' : ''}
-      ${w.status === 'done' ? '<small>Files git ignores (like .env) are not covered by Undo.</small>' : ''}
+      ${w.status === 'done' ? '<small>Hidden, secret and ignored files (like .env) are not covered by Undo.</small>' : ''}
     </div>`
   }
   // Every file changed in this chat, newest action per file, so you can see the whole job at a glance.
@@ -317,14 +331,18 @@ export function chat(root, state, helpers) {
   const pages = head ? [] : pagesOf(current)
   const revision = pages.length ? resultRevision(current) : ''
   followPreview(current && pages.length ? { chat: current.id, pages, revision } : null)
+  followFiles(current?.project)
+  const folderButton = !head && current?.project ? `<button type="button" class="tool ${filesOpen() ? 'open' : ''}" id="chat-files" aria-pressed="${filesOpen()}" title="Look at and change the files of this chat's folder">Folder</button>` : ''
   const previewButton = pages.length ? `<button type="button" class="tool ${previewing() ? 'open' : ''}" id="chat-preview" aria-pressed="${previewing()}" title="See the files this chat saved">Preview</button>` : ''
   const isPinned = Boolean(current?.pinned)
   const chatMenu = current ? `<div class="column-head opts-wrap"><button type="button" class="tool icon-only ${menu === 'chat' ? 'open' : ''}" data-menu="chat" aria-haspopup="dialog" aria-expanded="${menu === 'chat'}" aria-label="Chat options" title="Chat options">${icons.more}</button>
     ${menu === 'chat' ? `<div class="model-menu chat-menu" role="dialog" aria-label="Chat options" data-index="chat">
       <button type="button" class="menu-row" id="chat-rename"><span><b>Rename</b></span></button>
       <button type="button" class="menu-row" id="pin-chat"><span><b>${isPinned ? 'Unpin' : 'Pin to the top'}</b></span></button>
+      <button type="button" class="menu-row" id="chat-unread"><span><b>Mark as unread</b></span></button>
       <button type="button" class="menu-row" id="chat-archive"><span><b>${current.archived ? 'Move out of Archived' : 'Archive'}</b><small>${current.archived ? '' : 'Hides it under Archived. Nothing is deleted.'}</small></span></button>
       <button type="button" class="menu-row" id="chat-save"><span><b>Save as text file</b><small>A Markdown file in Downloads.</small></span></button>
+      ${!current.pair && ['ollama', 'claude', 'codex', 'service'].includes(current.agent || 'ollama') ? '<button type="button" class="menu-row" id="chat-repeat"><span><b>Repeat on a schedule</b><small>Asks your last message again at the times you choose.</small></span></button>' : ''}
       <button type="button" class="menu-row" id="chat-project"><span><b>Turn into a project</b><small>Use this exchange as the goal for a new plan.</small></span></button>
       <button type="button" class="menu-row danger" id="chat-delete"><span><b>Delete chat</b></span></button>
     </div>` : ''}</div>` : ''
@@ -337,9 +355,11 @@ export function chat(root, state, helpers) {
       const id = c.id + ':' + n, fresh = !seen.has(id) && n >= c.messages.length - 2
       if (fresh) seen.add(id)
       return m.role === 'user'
-        ? `<div class="msg user ${fresh ? 'enter' : ''}"><div class="bubble">${m.web || m.edit || m.mode ? `<small>${[m.mode === 'agent' && 'Agent mode', m.web && 'Web search', m.edit && 'Can edit files'].filter(Boolean).join(' · ')}</small>` : ''}${m.images?.length ? `<div class="chat-pictures">${m.images.map(n => `<img src="/api/upload?name=${encodeURIComponent(n)}" alt="Picture">`).join('')}</div>` : ''}${esc(m.content)}</div></div>`
+        ? `<div class="msg user ${fresh ? 'enter' : ''}"><div class="bubble">${m.web || m.edit || m.mode ? `<small>${[m.mode === 'agent' && 'Agent mode', m.web && 'Web search', m.edit && 'Can edit files'].filter(Boolean).join(' · ')}</small>` : ''}${m.images?.length ? `<div class="chat-pictures">${m.images.map(n => `<img src="/api/upload?name=${encodeURIComponent(n)}" alt="Picture">`).join('')}</div>` : ''}${rewriting?.id === c.id && rewriting.at === n
+          ? `<textarea id="rewrite" aria-label="Edit your message" rows="3" maxlength="8000">${esc(rewriting.text)}</textarea><small>${c.messages.slice(n + 1).some(x => x.role === 'user' || x.work?.status === 'done' || x.changes) ? 'This goes into a new chat, so nothing here is lost.' : 'This takes the place of the last message and its answer.'}</small><span class="queued-actions"><button type="button" class="link-button" id="rewrite-send">Send to ${esc(label(picks[0]))}</button><button type="button" class="link-button" id="rewrite-cancel">Cancel</button></span>`
+          : esc(m.content)}</div>${!c.pair && rewriting?.at !== n ? `<div class="msg-tools"><button type="button" data-rewrite="${n}" ${running ? 'disabled' : ''}>Edit</button></div>` : ''}</div>`
         : m.note ? `<div class="msg assistant note"><p class="chat-hint">${esc(m.content)}</p></div>`
-        : `<div class="msg assistant ${fresh ? 'enter' : ''}" data-chat="${esc(c.id)}" data-at="${n}"><small class="answered-by">${logo(c.agent)}${esc(replyLabel(c, m.model))}</small>${thinking(m, id)}${helperParts(m)}${asksHtml(c, m)}${m.helpers?.length ? `<p class="answer-by">Answer by ${esc(replyLabel(c, m.model))}</p>` : ''}<div class="chat-content${running && m === c.messages.at(-1) ? ' streaming' : ''}">${format(m.content, esc)}</div><button type="button" class="copy-msg">Copy reply</button>${stoppedHtml(c, m)}${workHtml(c, m)}${m.changes ? changePanel(c, m) : ''}${m.changeError ? `<p class="chat-error">The suggested file change could not be used: ${esc(m.changeError)}</p>` : ''}</div>`
+        : `<div class="msg assistant ${fresh ? 'enter' : ''}" data-chat="${esc(c.id)}" data-at="${n}"><small class="answered-by">${logo(c.agent)}${esc(replyLabel(c, m.model))}</small>${thinking(m, id)}${helperParts(m)}${asksHtml(c, m)}${m.helpers?.length ? `<p class="answer-by">Answer by ${esc(replyLabel(c, m.model))}</p>` : ''}<div class="chat-content${running && m === c.messages.at(-1) ? ' streaming' : ''}">${format(m.content, esc)}</div><div class="msg-tools"><button type="button" class="copy-msg">Copy reply</button>${!c.pair && !(running && m === c.messages.at(-1)) ? `<button type="button" data-branch="${n}" title="Start a new chat with everything up to here">Branch</button>` : ''}</div>${stoppedHtml(c, m)}${workHtml(c, m)}${m.changes ? changePanel(c, m) : ''}${m.changeError ? `<p class="chat-error">The suggested file change could not be used: ${esc(m.changeError)}</p>` : ''}</div>`
     }).join('') || ''
     const working = c?.messages.at(-1), now = working?.steps?.filter(x => x.kind === 'step').at(-1)?.text
     const waiting = working?.asks?.some(a => a.status === 'waiting')
@@ -360,9 +380,13 @@ export function chat(root, state, helpers) {
   const anyRunning = sides?.some(c => c.status === 'running')
   const canSearch = (head ? picks : [picks[0]]).some(p => ['claude', 'codex'].includes(p.who))
   if (!canSearch) web = false
-  const usesFolder = editing || (head ? picks : [picks[0]]).some(p => ['claude', 'codex'].includes(p.who) || (p.who === 'gemini' && !state.geminiKey) || isOther(p.who))
-  // Agent mode and pictures: Claude Code and Codex, in a single chat.
-  const canAgent = !head && ['claude', 'codex'].includes(picks[0].who)
+  const agentModels = state.agentModels || [], first = picks[0].who || '', localPick = first.startsWith('local:')
+  const hasSession = !head && ['claude', 'codex'].includes(first)
+  const usesFolder = editing || (agentMode && !head) || (head ? picks : [picks[0]]).some(p => ['claude', 'codex'].includes(p.who) || (p.who === 'gemini' && !state.geminiKey) || isOther(p.who))
+  // Agent mode, in a single chat: Claude Code and Codex by themselves; a local model that can use tools, or your own
+  // service, through Plaindesk's agent. Pictures: Claude Code and Codex.
+  const canPicture = hasSession
+  const canAgent = hasSession || (!head && (first === 'service' || (localPick && agentModels.includes(first.slice(6)))))
   if (!canAgent) agentMode = false
   const agentOn = () => canAgent && (agentMode || picks[0].effort === 'ultracode'), agentDrawn = agentOn()
   const agentOff = () => { agentMode = false; if (picks[0].effort === 'ultracode') { picks[0].effort = 'xhigh'; keep() } }
@@ -381,16 +405,16 @@ export function chat(root, state, helpers) {
     ${menu === 'opts' ? `<div class="model-menu opts-menu" role="dialog" aria-label="More options" data-index="opts">
       ${usesFolder && folderTitle ? `<p class="menu-note folder-location">${current ? 'Chat folder' : 'Folder access'} · ${esc(folderTitle)}</p>` : ''}
       ${usesFolder && !current && state.canPickFolder ? optRow('add-folder', 'Add a folder', 'Pick another folder on this computer.', false) : ''}
-      ${canAgent ? optRow('chat-agent', 'Agent mode', picks[0].who === 'claude' ? 'Changes files by itself. Asks before running commands.' : 'Changes files and runs commands by itself, only in this folder.', agentDrawn, 'role="switch" aria-checked="' + agentDrawn + '"') : ''}
+      ${canAgent ? optRow('chat-agent', 'Agent mode', picks[0].who !== 'codex' ? 'Changes files by itself. Asks before running commands.' : 'Changes files and runs commands by itself, only in this folder.', agentDrawn, 'role="switch" aria-checked="' + agentDrawn + '"') : ''}
       ${agentDrawn && picks[0].who === 'claude' ? optRow('chat-allow-all', 'Allow everything', 'Runs commands without asking. MCP requests still need approval.', allOn, 'role="switch" aria-checked="' + allOn + '"') : ''}
-      ${canAgent ? optRow('chat-picture', 'Add a picture', 'Or paste or drop one into the message.', false) : ''}
+      ${canPicture ? optRow('chat-picture', 'Add a picture', 'Or paste or drop one into the message.', false) : ''}
       ${canSearch ? optRow('chat-web', 'Web search', 'Look things up online.', web, 'aria-pressed="' + web + '"') : ''}
       ${agentDrawn ? '' : optRow('chat-edit', 'Can edit files', 'Suggests changes. You say yes before they are saved.', editing, 'role="switch" aria-checked="' + editing + '"')}
       ${optRow('chat-documents', 'Documents', 'Open a file or save a copy in Downloads.', false)}
       ${optRow('chat-connected', 'Connected chat', 'Separate conversation with a service saved in Settings.', false)}
       ${!sides ? optRow('chat-side', 'Side by side', 'Ask two AIs the same thing.', sideBySide, 'aria-pressed="' + sideBySide + '"') : ''}
       ${!head && helperChoices.length ? `<label class="menu-row helper-row"><span><b>Helper</b><small>Another AI does the smaller jobs.</small></span><select id="chat-helper" aria-label="Helper model"><option value="">None</option>${helperChoices.map(([v, n]) => `<option value="${esc(v)}" ${v === helperPick ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
-    </div>` : ''}</div>${canAgent ? '<input type="file" id="chat-picture-file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>' : ''}`
+    </div>` : ''}</div>${canPicture ? '<input type="file" id="chat-picture-file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>' : ''}`
   const chip = (key, text) => `<button type="button" class="tool chip" data-off="${key}" title="Turn off">${esc(text)}<span aria-hidden="true">×</span></button>`
   const chips = [agentDrawn && chip('agent', 'Agent mode'), agentDrawn && allOn && picks[0].who === 'claude' && chip('all', 'Allow everything'),
     web && chip('web', 'Web search'), editing && !agentDrawn && chip('edit', 'Can edit files'), !sides && sideBySide && chip('side', 'Side by side'),
@@ -398,11 +422,15 @@ export function chat(root, state, helpers) {
   const whoLine = !choices.length ? 'No AI is ready. <a href="#settings">Set one up in Settings</a>.'
     : head ? (picks.every(p => p.who.startsWith('local:')) ? 'Local models reply one at a time.' : 'Both models receive the same message.')
     : `${esc(who(picks[0]))} answers${picks[0].who.startsWith('local:') ? ' on this computer' : ''}${usesFolder && project ? ` and can ${editing ? 'suggest changes in' : 'read'} your “${esc(folderName(current?.project || project))}” folder${editing ? '. You say yes before anything is saved' : ''}` : ''}.`
-  const composer = `<form class="chat-compose"><div class="composer">
+  // The assistant's own to-do list, above the message box while there is something left on it.
+  const todos = !head && current?.todos?.length && (anyRunning || current.todos.some(t => t.status !== 'done')) ? current.todos : null
+  const todoBar = todos ? `<details class="todo-bar" ${todosOpen ? 'open' : ''}><summary><b>${todos.filter(t => t.status === 'done').length} of ${todos.length} done</b><span>${esc((todos.find(t => t.status === 'doing') || todos.find(t => t.status !== 'done') || todos.at(-1)).text)}</span></summary>
+    <ul>${todos.map(t => `<li class="${esc(t.status)}">${t.status === 'done' ? icons.check : '<i></i>'}<span>${esc(t.text)}<small class="visually-hidden">${{ done: ' done', doing: ' in progress' }[t.status] || ' to do'}</small></span></li>`).join('')}</ul></details>` : ''
+  const composer = `${todoBar}<form class="chat-compose"><div class="composer">
       ${chips ? `<div class="chat-chips">${chips}</div>` : ''}
       ${uploads ? `<p class="uploading" role="status">Adding ${uploads === 1 ? 'picture' : 'pictures'}…</p>` : ''}
       ${pictureError ? `<p class="chat-error" role="alert">${esc(pictureError)}</p>` : ''}
-      ${pictures.length && !canAgent ? '<p class="chat-error">Pictures need a single Claude or Codex chat. Switch models or remove the pictures to send.</p>' : ''}
+      ${pictures.length && !canPicture ? '<p class="chat-error">Pictures need a single Claude or Codex chat. Switch models or remove the pictures to send.</p>' : ''}
       ${pictures.length ? `<div class="chat-pictures pending">${pictures.map((n, i) => `<span><img src="/api/upload?name=${encodeURIComponent(n)}" alt="Picture to send"><button type="button" data-unpick="${i}" aria-label="Remove picture" title="Remove">×</button></span>`).join('')}</div>` : ''}
       <textarea id="chat-draft" placeholder="${esc(anyRunning && !head ? current?.next ? 'Write a replacement for the queued message' : 'Queue a follow-up…' : head ? (picks.every(p => p.who.startsWith('local:')) ? 'Message both. They answer one after the other' : 'Message both') : sides ? 'Write a reply' : 'Ask anything, or type / for skills')}" aria-label="Message" rows="1">${esc(draft)}</textarea>
       <div class="composer-row">
@@ -410,11 +438,11 @@ export function chat(root, state, helpers) {
         <span class="spacer"></span>
         ${!head && choices.length ? controls(picks[0], 0) : ''}
         ${anyRunning && !head ? `<button type="submit" class="queue-next" ${draft.trim() ? '' : 'hidden'} ${pending ? 'disabled' : ''}>${current?.next ? 'Replace' : 'Queue'}</button>` : ''}
-        ${anyRunning ? `<button type="button" id="chat-stop" class="send-button stop" aria-label="Stop" title="Stop">${icons.stop}</button>` : `<button class="send-button" type="submit" aria-label="Send" title="Send" ${pending || !choices.length || !draft.trim() || pictures.length && !canAgent ? 'disabled' : ''}>${icons.up}</button>`}
-      </div></div>${agentDrawn ? `<p class="chat-hint agent-note">${esc(picks[0].who === 'claude' ? ((current ? current.allowAll : allowAllNew) ? 'Claude runs commands without asking in this chat. File changes can be undone; commands cannot.' : picks[0].effort === 'ultracode' ? 'Claude and its helpers change files here and ask before running commands. This uses much more of your plan.' : 'Claude changes files here and asks before running commands.') : 'Codex changes files and runs commands in this folder, without internet.')}</p>` : `<p class="chat-hint who-answers ${choices.length && !editing && !head ? 'visually-hidden' : ''}">${whoLine}</p>`}<div id="notice" role="alert"></div></form>`
+        ${anyRunning ? `<button type="button" id="chat-stop" class="send-button stop" aria-label="Stop" title="Stop">${icons.stop}</button>` : `<button class="send-button" type="submit" aria-label="Send" title="Send" ${pending || !choices.length || !draft.trim() || pictures.length && !canPicture ? 'disabled' : ''}>${icons.up}</button>`}
+      </div></div>${agentDrawn ? `<p class="chat-hint agent-note">${esc(picks[0].who === 'claude' ? ((current ? current.allowAll : allowAllNew) ? 'Claude runs commands without asking in this chat. File changes can be undone; commands cannot.' : picks[0].effort === 'ultracode' ? 'Claude and its helpers change files here and ask before running commands. This uses much more of your plan.' : 'Claude changes files here and asks before running commands.') : picks[0].who === 'codex' ? 'Codex changes files and runs commands in this folder, without internet.' : localPick ? 'The local model reads and changes files here and asks before every command. Nothing leaves this computer. It can take a few minutes.' : 'Your service changes files here and asks before every command. Files it reads are sent to ' + (modelList('service').find(m => m.id === picks[0].model)?.note.split('. ')[0] || 'your service') + '.')}</p>` : `<p class="chat-hint who-answers ${choices.length && !editing && !head ? 'visually-hidden' : ''}">${whoLine}</p>`}<div id="notice" role="alert"></div></form>`
 
   root.innerHTML = `<div class="chat-layout ${sides ? '' : 'empty'} ${head ? 'two' : ''}">
-    ${sides ? `<div class="chat-top"><span class="chat-title" title="Double-click to rename">${current.archived ? '<small class="archived-tag">Archived</small> ' : ''}${esc(chatName(sides[0]).slice(0, 80))}</span><div class="chat-actions">${previewButton}${filesMenu}${chatMenu}</div></div>` : ''}
+    ${sides ? `<div class="chat-top"><span class="chat-title" title="Double-click to rename">${current.archived ? '<small class="archived-tag">Archived</small> ' : ''}${esc(chatName(sides[0]).slice(0, 80))}</span><div class="chat-actions">${folderButton}${previewButton}${filesMenu}${chatMenu}</div></div>` : ''}
     ${sides ? `<div class="chat-columns">${columns}</div>${composer}`
     : head ? `<div class="chat-welcome compare-welcome">${landscape()}<h2>Compare replies</h2>
       <div class="compare-models">${picks.map((p, i) => `<div role="group" aria-label="Model ${i + 1}">${controls(p,i)}</div>`).join('')}</div>
@@ -440,7 +468,7 @@ export function chat(root, state, helpers) {
     const submit = root.querySelector('.chat-compose [type=submit]')
     if (submit) {
       submit.setAttribute('aria-busy', String(pending))
-      submit.disabled = pending || uploads > 0 || !choices.length || !text.value.trim() || Boolean(pictures.length && !canAgent)
+      submit.disabled = pending || uploads > 0 || !choices.length || !text.value.trim() || Boolean(pictures.length && !canPicture)
       if (anyRunning) submit.hidden = !text.value.trim()
     }
     text.style.height = 'auto'; text.style.height = Math.min(text.scrollHeight, 240) + 'px'
@@ -453,7 +481,13 @@ export function chat(root, state, helpers) {
   const preview = root.querySelector('#chat-preview')
   if (preview) preview.onclick = () => {
     if (previewing()) closePreview()
-    else showPreview({ chat: current.id, project: current.project, pages, revision, esc, onClose: render })
+    else { closeFiles(); showPreview({ chat: current.id, project: current.project, pages, revision, esc, onClose: render }) }
+    render()
+  }
+  const folderView = root.querySelector('#chat-files')
+  if (folderView) folderView.onclick = () => {
+    if (filesOpen()) closeFiles()
+    else { closePreview(); showFiles({ project: current.project, esc, onClose: render }) }
     render()
   }
   const connected = root.querySelector('#chat-connected')
@@ -499,6 +533,54 @@ export function chat(root, state, helpers) {
   })
   const pin = root.querySelector('#pin-chat')
   if (pin) pin.onclick = async () => { menu = null; if (await sync({ type: 'chatFlag', id: current.id, pinned: !isPinned })) render() }
+  root.querySelector('.todo-bar')?.addEventListener('toggle', e => { todosOpen = e.target.open })
+  const unread = root.querySelector('#chat-unread')
+  if (unread) unread.onclick = async () => {
+    menu = null
+    const id = current.id
+    // Leave the chat first, or looking at it would take the mark away again.
+    selectChat(null, chats)
+    await sync({ type: 'chatFlag', id, unread: true })
+    if (document.body.dataset.page === 'chat') render()
+  }
+  root.querySelectorAll('[data-branch]').forEach(b => b.onclick = async () => {
+    b.disabled = true
+    const before = new Set(chats.map(c => c.id)), got = await sync({ type: 'chatBranch', id: current.id, at: +b.dataset.branch })
+    if (!got) { b.disabled = false; return }
+    openNew(before, got)
+  })
+  // The answer of the server names the new chat; an older one is found by what was not there before.
+  const openNew = (before, got) => {
+    if (!isHere()) return
+    const now = latest().chats || [], id = got.chatId || now.find(c => !before.has(c.id))?.id
+    if (id) { selectChat(id, now); focusAfter = '#chat-draft' }
+    render()
+  }
+  root.querySelectorAll('[data-rewrite]').forEach(b => b.onclick = () => {
+    const at = +b.dataset.rewrite
+    rewriting = { id: current.id, at, text: current.messages[at].content }
+    render()
+    const box = root.querySelector('#rewrite')
+    box.focus({ preventScroll: true }); box.setSelectionRange(box.value.length, box.value.length)
+  })
+  const rewrite = root.querySelector('#rewrite')
+  if (rewrite) {
+    const send = root.querySelector('#rewrite-send'), fit = () => { rewrite.style.height = 'auto'; rewrite.style.height = Math.min(rewrite.scrollHeight + 2, 320) + 'px'; send.disabled = !rewrite.value.trim() }
+    rewrite.oninput = () => { rewriting.text = rewrite.value; fit() }
+    fit()
+    const cancel = () => { rewriting = null; render() }
+    root.querySelector('#rewrite-cancel').onclick = cancel
+    send.onclick = async () => {
+      if (!rewrite.value.trim() || send.disabled) return
+      send.disabled = true; keep()
+      const { id, at } = rewriting, before = new Set(chats.map(c => c.id))
+      const got = await sync({ type: 'chatEdit', id, at, prompt: rewrite.value, ...settings(picks[0], web || current.messages[at].web) })
+      if (!got) { send.disabled = false; return }
+      rewriting = null
+      openNew(before, got)
+    }
+    rewrite.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); cancel() } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send.click() } }
+  }
   const archive = root.querySelector('#chat-archive')
   if (archive) archive.onclick = async () => {
     menu = null
@@ -801,7 +883,7 @@ export function chat(root, state, helpers) {
   const pick = root.querySelector('#chat-picture'), pickFile = root.querySelector('#chat-picture-file')
   if (pick) pick.onclick = () => { dismiss(); pickFile.click() }
   if (pickFile) pickFile.onchange = () => { if (isHere() && pickFile.files.length) addPictures(pickFile.files) }
-  if (canAgent) {
+  if (canPicture) {
     text.onpaste = e => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); addPictures(files) } }
     text.ondragover = e => e.preventDefault()
     text.ondrop = e => { const files = [...(e.dataTransfer?.files || [])]; if (files.length) { e.preventDefault(); addPictures(files) } }
@@ -833,13 +915,13 @@ export function chat(root, state, helpers) {
   root.querySelector('.chat-compose').onsubmit = async e => {
     e.preventDefault()
     const raw = draft, prompt = raw.trim(), origin = draftKey
-    if (!prompt || pending || uploads || !picks[0].who || (anyRunning && head) || (pictures.length && !canAgent)) return
+    if (!prompt || pending || uploads || !picks[0].who || (anyRunning && head) || (pictures.length && !canPicture)) return
     pending = true; menu = null; grow()
     const sentImages = [...pictures], sentWeb = web
     const before = new Set(chats.map(c => c.id))
     const pair = !sides && head ? crypto.randomUUID() : undefined
     keep()
-    const sends = (sides || (head ? [null, null] : [null])).map((c, i) => ({ type: 'chat', ...(c ? { id: c.id } : { project }), ...(pair ? { pair } : {}), ...settings(picks[i]), ...(agentOn() && !c && allowAllNew && picks[0].who === 'claude' ? { allowAll: true } : {}), ...(pictures.length && canAgent ? { images: [...pictures] } : {}), prompt }))
+    const sends = (sides || (head ? [null, null] : [null])).map((c, i) => ({ type: 'chat', ...(c ? { id: c.id } : { project }), ...(pair ? { pair } : {}), ...settings(picks[i]), ...(agentOn() && !c && allowAllNew && picks[0].who === 'claude' ? { allowAll: true } : {}), ...(pictures.length && canPicture ? { images: [...pictures] } : {}), prompt }))
     const action = anyRunning ? { ...sends[0], type: 'chatQueue', replace: true }
       : sends.length === 2 ? { type: 'chatPair', sends } : sends[0]
     const ok = await sync(action, isHere)
@@ -877,6 +959,13 @@ export function chat(root, state, helpers) {
     if (!await sync({ type: 'deleteChat', id: current.id }, isHere)) return
     drafts.delete(key(current))
     if (draftKey === key(current)) { draft = ''; selectChat(null, latest().chats || []); render() }
+  }
+  const again = root.querySelector('#chat-repeat')
+  if (again) again.onclick = () => {
+    menu = null
+    const agent = current.agent || 'ollama'
+    document.dispatchEvent(new CustomEvent('plaindesk:repeat', { detail: { project: current.project, provider: agent, model: agent === 'ollama' ? current.model : current.cloudModel, effort: ['low', 'medium', 'high'].includes(current.effort) && ['claude', 'codex'].includes(agent) ? current.effort : '',
+      ...(current.mode === 'agent' || current.archived ? {} : { chatId: current.id }), prompt: (current.messages.findLast(m => m.role === 'user')?.content || '').slice(0, 4000), repeat: 'daily', next: Date.now() + 86400000 } }))
   }
   const use = root.querySelector('#chat-project'); if (use) use.onclick = () => {
     menu = null
@@ -945,8 +1034,9 @@ export function recents(chats, esc, refresh) {
   const row = c => {
     const on = active && key(c) === key(active)
     const state = chatState(groups.get(key(c)))
-    return `<button type="button" class="recent ${on ? 'selected' : ''} ${c.archived ? 'archived' : ''}" data-id="${esc(c.id)}" ${on ? 'aria-current="true"' : ''} title="${esc(chatName(c).slice(0, 200))}">
-      <span>${esc(chatName(c).slice(0, 120))}</span><small class="${state ? 'state' : ''}">${esc(state || when(c.updated || c.created))}</small></button>`
+    const fresh = !state && !(on && document.visibilityState === 'visible') && groups.get(key(c)).some(x => x.unread)
+    return `<button type="button" class="recent ${on ? 'selected' : ''} ${fresh ? 'unread' : ''} ${c.archived ? 'archived' : ''}" data-id="${esc(c.id)}" ${on ? 'aria-current="true"' : ''} title="${esc(chatName(c).slice(0, 200))}">
+      <span>${esc(chatName(c).slice(0, 120))}</span>${fresh ? '<i class="new-dot" role="img" aria-label="New reply"></i>' : ''}<small class="${state ? 'state' : ''}">${esc(state || when(c.updated || c.created))}</small></button>`
   }
   const pinned = listed.filter(c => c.pinned && !c.archived), live = listed.filter(c => !c.pinned && !c.archived), old = listed.filter(c => c.archived)
   const open = showArchived || Boolean(q)
@@ -987,6 +1077,7 @@ export function leaveChat() {
 }
 
 function restoreDraft(next) {
+    rewriting = null
     selection++
     uploads = 0
     pictureError = ''

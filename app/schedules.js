@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { nextCron } from './public/calendar.js';
 
 function advance(job, now) {
@@ -17,7 +18,21 @@ function advance(job, now) {
 }
 
 export function schedules(jobs, allowed, run, persist, clock = Date.now, services = {}) {
-  let active, previous = 0, closed = false;
+  let active, previous = 0, closed = false, timer, awake;
+  // `background`: closing the Mac app's window leaves Plaindesk in the menu bar while a job is on. `awake`: this Mac does
+  // not go to sleep by itself meanwhile. Both are off until you turn them on.
+  const settings = services.settings || {};
+  const waiting = () => visible().some(job => !job.paused && job.next);
+  function stayAwake() {
+    const want = !closed && settings.awake === true && waiting();
+    if (want && !awake) {
+      // It ends with Plaindesk (-w), also after a crash.
+      const child = (services.caffeinate || (() => spawn('/usr/bin/caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' })))();
+      awake = child;
+      child.on('error', () => { if (awake === child) awake = null; });
+      child.on('exit', () => { if (awake === child) awake = null; });
+    } else if (!want && awake) { awake.kill(); awake = null; }
+  }
   for (const job of jobs) {
     if (job.history[0]?.status === 'Running') job.history[0].status = 'Interrupted';
   }
@@ -32,7 +47,7 @@ export function schedules(jobs, allowed, run, persist, clock = Date.now, service
     if (!job.chatId) return;
     const chat = services.chat?.(job.chatId);
     if (!chat || chat.project !== job.project || (chat.agent || 'ollama') !== job.provider ||
-        (job.provider === 'ollama' && chat.model !== job.model) || chat.archived || chat.pair || chat.mode === 'agent' ||
+        (job.provider === 'ollama' && chat.model !== job.model) || (job.provider === 'service' && chat.cloudModel !== job.model) || chat.archived || chat.pair || chat.mode === 'agent' ||
         chat.next || chat.status === 'running' || chat.messages.length > 198)
       throw Error('Choose an idle, single chat in this folder using the same AI.');
     return chat;
@@ -48,10 +63,10 @@ export function schedules(jobs, allowed, run, persist, clock = Date.now, service
       const args = { project: job.project, prompt, signal: controller.signal };
       const answer = ['claude','codex'].includes(job.provider)
         ? (await services.session({ ...args, agent:job.provider, mode:'read', web:false, ...(job.effort ? { effort:job.effort } : {}) })).answer
-        : await run({ ...args, agent:'ollama', model: job.model });
+        : await run({ ...args, ...(job.provider === 'service' ? { agent:'service', cloudModel: job.model } : { agent:'ollama', model: job.model }) });
       if (chat && !controller.signal.aborted) {
         if (conversation(job) !== chat || chat.messages.at(-1) !== previous) throw Error('Chat changed.');
-        chat.messages.push({ role:'user', content:job.prompt }, { role:'assistant', content:answer.slice(0,12000), model:job.model + ' · Scheduled' });
+        chat.messages.push({ role:'user', content:job.prompt }, { role:'assistant', content:answer.slice(0,12000), model:(job.provider === 'service' && services.nameOf?.(job.model) || job.model) + ' · Scheduled' });
       }
       entry.status = 'Done';
       entry.answer = answer.slice(0, 12000);
@@ -73,7 +88,10 @@ export function schedules(jobs, allowed, run, persist, clock = Date.now, service
       if (!due.length) return;
       let chosen;
       for (const item of due) {
-        if (!last || now - last > 90000 || now - item.next > 90000) {
+        const late = !last || now - last > 90000 || now - item.next > 90000;
+        // Asked to catch up: a missed run happens once, as soon as it can, however many were missed.
+        if (late && item.catchUp) { if (!active && !chosen) chosen = item; }
+        else if (late) {
           record(item, 'Missed', item.next);
           advance(item, now);
         } else if (!active && !chosen) chosen = item;
@@ -97,14 +115,21 @@ export function schedules(jobs, allowed, run, persist, clock = Date.now, service
       if (repeat === 'interval' && (!Number.isInteger(minutes) || minutes < 5 || minutes > 10080))
         throw Error('Choose a whole number of minutes between 5 and 10080.');
       const provider = action.provider ?? 'ollama';
-      if (provider !== 'ollama' && (!['claude','codex'].includes(provider) || !services.session || action.consent !== true || model !== provider))
+      if (provider !== 'ollama' && (!['claude','codex','service'].includes(provider) || !services.session || action.consent !== true || (provider === 'service' ? !/^m-[0-9a-f]{12}$/.test(model) : model !== provider)))
         throw Error('Confirm read-only access and possible usage charges first.');
       const effort = action.effort || null;
-      if (effort && (provider === 'ollama' || !['low','medium','high'].includes(effort))) throw Error('Choose a supported effort.');
-      const values = { project, prompt: prompt.trim(), provider, model, effort, chatId:action.chatId || null, repeat, minutes, cron, zone, next, paused: false };
+      if (effort && (['ollama','service'].includes(provider) || !['low','medium','high'].includes(effort))) throw Error('Choose a supported effort.');
+      const values = { project, prompt: prompt.trim(), provider, model, effort, chatId:action.chatId || null, repeat, minutes, cron, zone, next, catchUp: action.catchUp === true, paused: false };
       conversation(values);
       if (job) Object.assign(job, values);
       else jobs.push({ ...values, id: randomUUID(), history: [] });
+      return;
+    }
+    if (op === 'settings') {
+      for (const key of ['background', 'awake']) if (action[key] !== undefined) {
+        if (typeof action[key] !== 'boolean') throw Error('Unknown setting.');
+        settings[key] = action[key];
+      }
       return;
     }
     if (!job) throw Error('Schedule not found.');
@@ -120,6 +145,7 @@ export function schedules(jobs, allowed, run, persist, clock = Date.now, service
     } else throw Error('Unknown schedule action.');
   }
   function dispatch(action) {
+    if (action.op === 'list') return structuredClone(visible());
     if (!closed && action.op === 'tick' && !visible().some(item => !item.paused && item.next && item.next <= clock())) {
       previous = clock();
       return action.list ? structuredClone(visible()) : [];
@@ -135,7 +161,18 @@ export function schedules(jobs, allowed, run, persist, clock = Date.now, service
       }
     }
     if (chosen) void start(chosen, entry);
+    stayAwake();
     return structuredClone(visible());
   }
-  return { dispatch, busy: () => Boolean(active), close() { closed = true; active?.controller.abort(); } };
+  // Jobs run on time by themselves, also when no page is open.
+  function begin(every = 15000) {
+    const tick = () => { try { dispatch({ op: 'tick' }); } catch (err) { console.error('Schedules:', err?.message); } };
+    tick(); stayAwake();
+    timer ??= setInterval(tick, every);
+    timer.unref();
+  }
+  return { dispatch, begin, settings: () => ({ background: settings.background === true, awake: settings.awake === true }), busy: () => Boolean(active),
+    // For the Mac app: what finished, and whether to stay in the menu bar when its window closes.
+    alerts: () => ({ keep: settings.background === true && waiting(), jobs: visible().map(job => ({ id: job.id, name: job.prompt.replace(/\s+/g, ' ').slice(0, 120), status: job.history[0]?.status || '', at: job.history[0]?.at || 0 })) }),
+    close() { closed = true; clearInterval(timer); stayAwake(); active?.controller.abort(); } };
 }

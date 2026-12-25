@@ -269,7 +269,7 @@ function drawSettings(){
     sharing=['remote','telegram','slack','discord'].map(name=>configureSharing($(name==='remote'?'#remote':'#bot-'+name),()=>snapshot?.models||[],name))
     sharedModels=String(snapshot?.models||[])
     $('#show-keys').onclick=showShortcuts
-    for(const key of ['accent','width']){
+    for(const key of ['accent','width','text','font']){
       const choice=$('#'+key+'-choice')
       choice.value=rootElement.dataset[key]
       choice.onchange=()=>{
@@ -334,7 +334,8 @@ function drawSettings(){
     finally{button.disabled=false}
   })
 }
-watchSchedules(() => snapshot, esc)
+const repeatChat = watchSchedules(() => snapshot, esc)
+document.addEventListener('plaindesk:repeat', event => repeatChat(event.detail))
 function render(){
   if(page==='Settings')return drawSettings()
   if($('#view').hidden)return

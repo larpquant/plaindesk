@@ -142,3 +142,38 @@ for (const provider of ['claude','codex']) test(provider + ' needs consent, runs
   await finish();
   assert.equal(calls.length,1);
 });
+
+test('a missed run is caught up once when asked, and settings keep the Mac awake only while a job is on', async () => {
+  let now = base, calls = 0, killed = 0, started = 0;
+  const child = () => { started++; return { on() {}, kill() { killed++; } }; }, settings = {};
+  const calendar = schedules([], new Set([job.project]), async () => { calls++; return 'ok'; }, () => {}, () => now, { settings, caffeinate: child });
+  const [{ id }] = calendar.dispatch({ ...job, repeat: 'daily', next: now + 60000, catchUp: true });
+  assert.deepEqual(calendar.settings(), { background: false, awake: false }); assert.equal(started, 0); assert.equal(calendar.alerts().keep, false);
+  calendar.dispatch({ op: 'settings', awake: true, background: true });
+  assert.equal(started, 1); assert.equal(calendar.alerts().keep, true); assert.throws(() => calendar.dispatch({ op: 'settings', awake: 'yes' }));
+  now += 5 * 86400000;
+  const [caught] = calendar.dispatch(tick);
+  await finish();
+  assert.equal(calls, 1); assert.ok(caught.next > now); assert.equal(calendar.dispatch({ op: 'list' })[0].history.length, 1);
+  assert.equal(calendar.alerts().jobs[0].status, 'Done');
+  calendar.dispatch({ op: 'pause', id });
+  assert.equal(killed, 1); assert.equal(calendar.alerts().keep, false);
+  calendar.close();
+});
+test('jobs run by themselves, without a page asking', async t => {
+  let calls = 0, now = base;
+  const calendar = schedules([], new Set([job.project]), async () => { calls++; return 'ok'; }, () => {}, () => now);
+  t.after(() => calendar.close());
+  calendar.dispatch({ ...job, repeat: 'once', next: now + 1000 });
+  calendar.begin(5);
+  now += 2000;
+  for (let i = 0; i < 100 && !calls; i++) await new Promise(r => setTimeout(r, 5));
+  assert.equal(calls, 1);
+});
+test('your own service can run a job after you agree', async () => {
+  const calls = [], send = schedules([], new Set([job.project]), async a => { calls.push(a); return 'ok'; }, () => {}, () => base, { session: async () => assert.fail() }).dispatch;
+  const values = { ...job, provider: 'service', model: 'm-0123456789ab' };
+  assert.throws(() => send(values), /Confirm/); assert.throws(() => send({ ...values, model: 'gpt', consent: true }), /Confirm/);
+  const [{ id }] = send({ ...values, consent: true }); send({ op: 'run', id }); await finish();
+  assert.equal(calls[0].agent, 'service'); assert.equal(calls[0].cloudModel, 'm-0123456789ab');
+});

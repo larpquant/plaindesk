@@ -17,6 +17,7 @@ export const syntaxCheck = target => /\.(?:js|mjs|cjs)$/.test(target) ? 'node-ch
 // File and folder names: letters of any language, and the brackets web projects use ("[id].tsx", "(shop)", "@modal").
 // Never hidden (.env), never starting with "-" (a command would read it as an option), and no commas (they separate paths).
 export const NAME = /^[\p{L}\p{N}_[(@][\p{L}\p{N}\p{M}_. \-[\]()@+]*$/u;
+export const textFile = name => TYPES.test(name) || PLAIN.test(name);
 // A project-relative path to a text file Plaindesk may change.
 export function editablePath(target) {
   if (typeof target !== 'string' || !target || target.length > 240) return false;

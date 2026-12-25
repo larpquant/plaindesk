@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { createServer } from './server.js';
-import { mkdtempSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -15,12 +15,13 @@ let browser, server, base;
 const folders = [];
 before(async () => {
   if (skip) return;
-  server = createServer({ snapshot: () => ({ projects: ['/work/site', ...folders], tasks: [], chats: [], plans: [] }), dispatch() {} });
+  server = createServer({ snapshot: () => ({ projects: ['/work/site', ...folders], tasks: [], chats: [], plans: [] }), busyIn: () => false, dispatch() {} });
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
   base = 'http://127.0.0.1:' + server.address().port + '/';
   browser = await chromium.launch({ executablePath: process.env.PLAINDESK_TEST_BROWSER || undefined });
 });
-after(async () => { await browser?.close(); server?.close(); });
+// Chrome sometimes never confirms that it closed; that must not hold up the result.
+after(async () => { let timer; await Promise.race([browser?.close(), new Promise(r => { timer = setTimeout(r, 4000); })]); clearTimeout(timer); server?.close(); server?.closeAllConnections(); });
 
 const claude = [{ id: 'claude-x', name: 'Claude X', efforts: ['low', 'medium'] }];
 const fake = (over = {}) => ({ projects: ['/work/site'], memory: {}, rules: {}, tasks: [], chats: [], plans: [], folderLabels: {}, canPickFolder: false,
@@ -933,4 +934,61 @@ test('Ultracode is not offered side by side or by a model without it', { skip },
   await page.locator('[data-menu=opts]').click(); await page.locator('#chat-side').click();
   assert.equal(await page.locator('.effort-button').first().innerText(), 'Extra high');
   await page.locator('.effort-button').first().click(); await page.keyboard.press('End'); assert.equal(await page.locator('.effort-button').first().innerText(), 'Max');
+});
+
+test('you can branch from an answer, edit an earlier message, and see new replies and the to-do list', { skip }, async t => {
+  const chat = { id: 'c1', agent: 'claude', cloudModel: 'claude-x', project: '/work/site', status: 'ready', created: 1, updated: 2, todos: [{ text: 'Read it', status: 'done' }, { text: 'Write it', status: 'doing' }],
+    messages: [{ role: 'user', content: 'first' }, { role: 'assistant', content: 'one', model: 'Claude' }, { role: 'user', content: 'second' }, { role: 'assistant', content: 'two', model: 'Claude' }] };
+  const other = { ...chat, id: 'c2', todos: undefined, unread: true, updated: 1, messages: [{ role: 'user', content: 'elsewhere' }, { role: 'assistant', content: 'x', model: 'Claude' }] };
+  let n = 0;
+  const { page, sent } = await open(t, '#chat', fake({ chats: [chat, other] }), { act: (a, state) => {
+    if (a.type === 'chatFlag') { const c = state.chats.find(c => c.id === a.id); if (a.unread) c.unread = true; else delete c.unread; }
+    if (['chatBranch', 'chatEdit'].includes(a.type)) state.chats = [{ ...chat, id: 'n' + ++n, title: a.type, messages: chat.messages.slice(0, 2), updated: 3 }, ...state.chats];
+  } });
+  const recent = text => page.locator('.recent', { hasText: text });
+  assert.equal(await recent('elsewhere').locator('.new-dot').count(), 1);
+  await recent('elsewhere').click(); await page.waitForFunction(() => !document.querySelector('.new-dot'));
+  assert.deepEqual(sent, [{ type: 'chatFlag', id: 'c2', unread: false }]);
+  await recent('first').click(); assert.match(await page.textContent('.todo-bar summary'), /1 of 2 done\s*Write it/);
+  await page.locator('.msg.user').first().hover(); await page.click('[data-rewrite="0"]');
+  await page.fill('#rewrite', 'first, better'); await page.keyboard.press('Escape'); assert.equal(await page.locator('#rewrite').count(), 0); assert.equal(sent.length, 1);
+  await page.locator('.msg.user').first().hover(); await page.click('[data-rewrite="0"]'); assert.match(await page.textContent('.msg.user small'), /new chat/);
+  await page.fill('#rewrite', 'first, better'); await page.keyboard.press('Enter'); await page.waitForFunction(() => document.querySelector('.chat-title').textContent === 'chatEdit');
+  assert.equal(sent[1].type, 'chatEdit'); assert.equal(sent[1].at, 0); assert.equal(sent[1].prompt, 'first, better'); assert.equal(sent[1].agent, 'claude');
+  await recent('first').click(); await page.locator('.msg.assistant').first().hover(); await page.click('[data-branch="1"]'); await page.waitForFunction(() => document.querySelector('.chat-title').textContent === 'chatBranch');
+  assert.deepEqual(sent[2], { type: 'chatBranch', id: 'c1', at: 1 });
+});
+
+test('Folder opens the files of a chat, saves a change and never overwrites a newer one', { skip }, async t => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pd-files-'))); folders.push(dir); t.after(() => { folders.splice(folders.indexOf(dir), 1); rmSync(dir, { recursive: true, force: true }); });
+  writeFileSync(join(dir, 'notes.md'), '# Notes\n');
+  const state = fake({ projects: [dir] }); reply({ agent: 'claude', cloudModel: 'claude-x', project: dir, prompt: 'hi' }, state);
+  const { page, go } = await open(t, '#chat', state);
+  await page.click('.recent'); await page.click('#chat-files'); await page.click('.files-list button:has-text("notes.md")');
+  await page.fill('.files-body textarea', '# Mine\n'); await page.keyboard.press('Control+s'); await page.waitForFunction(() => document.querySelector('.files-foot small').textContent === 'Saved');
+  assert.equal(readFileSync(join(dir, 'notes.md'), 'utf8'), '# Mine\n');
+  await page.fill('.files-body textarea', 'draft'); writeFileSync(join(dir, 'notes.md'), 'theirs');
+  await page.click('.files-foot .primary'); await page.waitForSelector('.side-pane [role=status] button');
+  assert.equal(readFileSync(join(dir, 'notes.md'), 'utf8'), 'theirs'); assert.equal(await page.inputValue('.files-body textarea'), 'draft');
+  await page.click('text=Show the new file'); await page.waitForFunction(() => document.querySelector('.files-body textarea').value === 'theirs');
+  await page.click('.files-crumbs button'); await page.click('#files-new'); await page.fill('.files-question input', 'list.csv'); await page.keyboard.press('Enter'); await page.waitForSelector('.files-body textarea');
+  await page.click('#files-undo'); await page.waitForSelector('.files-list'); assert.deepEqual(readdirSync(dir), ['notes.md']);
+  await go('settings'); await page.waitForFunction(() => !document.querySelector('#files-pane'));
+});
+
+test('the mark of a new reply is cleared without holding up your next message, once for two sides', { skip }, async t => {
+  const side = (id, created) => ({ id, pair: 'p', agent: 'claude', cloudModel: 'claude-x', project: '/work/site', status: 'ready', unread: true, created, updated: created, messages: [{ role: 'user', content: 'both' }, { role: 'assistant', content: id, model: 'Claude' }] });
+  const one = { ...side('c3', 3), pair: undefined, messages: [{ role: 'user', content: 'single' }, { role: 'assistant', content: 'x', model: 'Claude' }] };
+  const { page, sent } = await open(t, '#chat', fake({ chats: [one, side('a', 1), side('b', 2)] }), { act: async (a, state) => { if (a.type === 'chatFlag') { await pause(700); for (const c of state.chats) if (c.id === a.id || (c.pair && state.chats.find(x => x.id === a.id).pair === c.pair)) delete c.unread; } } });
+  await page.locator('.recent', { hasText: 'both' }).click(); await pause(1200);
+  assert.equal(sent.filter(a => a.type === 'chatFlag').length, 1);
+  await page.locator('.recent', { hasText: 'single' }).click(); await page.fill('#chat-draft', 'go on'); await page.keyboard.press('Enter'); await pause(300);
+  assert.equal(sent.filter(a => a.type === 'chat').length, 1, 'the message goes out while the mark is still being cleared');
+  assert.doesNotMatch(await page.textContent('#notice') || '', /last request/);
+});
+
+test('the folder picker of a new chat still only picks a folder', { skip }, async t => {
+  const { page } = await open(t, '#chat', fake({ projects: ['/work/site', '/work/two'] }));
+  await page.click('#chat-folder'); await page.selectOption('#chat-folder', '/work/two');
+  assert.equal(await page.inputValue('#chat-folder'), '/work/two'); assert.equal(await page.locator('#files-pane').count(), 0);
 });

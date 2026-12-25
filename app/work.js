@@ -6,19 +6,50 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, rmSync, rmdirSync, mkdtempSync, existsSync, writeFileSync, mkdirSync, chmodSync, lstatSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 import { join, dirname, isAbsolute, resolve, relative } from 'node:path';
 
 // Paths are taken literally: "[id].js" is that one file, never a pattern that also matches "i.js".
-const git = (cwd, args, opts = {}) => execFileSync('git', ['--literal-pathspecs', '-c', 'core.quotepath=off', ...args], { cwd, encoding: opts.buffer ? undefined : 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], timeout: 60000, ...opts });
+const raw = (cwd, args, opts = {}) => execFileSync('git', ['--literal-pathspecs', '-c', 'core.quotepath=off', ...args], { cwd, encoding: opts.buffer ? undefined : 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], timeout: 60000, ...opts });
 
 export function inRepo(project) {
-  try { return git(project, ['rev-parse', '--is-inside-work-tree']).trim() === 'true'; } catch { return false; }
+  try { return raw(project, ['rev-parse', '--is-inside-work-tree']).trim() === 'true'; } catch { return false; }
 }
+
+// A folder without git gets a history of its own in the Plaindesk data folder, only for Undo. Nothing is put in your folder.
+// Hidden, secret-looking and downloaded files are left out, and copies older than 30 days are removed.
+let histories = null;
+const tidied = new Set();
+export function keepHistories(dir) { histories = dir; }
+// The same names edit.js calls secret, so everything the built-in agent may change is also covered.
+const LEFT_OUT = ['.*', 'node_modules/', 'venv/', '__pycache__/', ...['secret', 'secrets', 'credential', 'credentials', 'password', 'passwd', 'token', 'private', 'apikey', 'api-key'].flatMap(w => [w, w + '[._-]*', '*[._-]' + w, '*[._-]' + w + '[._-]*']), '*.pem', '*.key', '*.p12', '*.pfx', '*.keystore', 'id_rsa*', 'id_ed25519*'];
+function ownHistory(project) {
+  if (!histories) return null;
+  const dir = join(histories, createHash('sha256').update(project).digest('hex').slice(0, 24));
+  const env = { ...process.env, GIT_DIR: dir, GIT_WORK_TREE: project };
+  if (!existsSync(join(dir, 'HEAD'))) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    execFileSync('git', ['init', '-q', '--bare', dir], { stdio: 'ignore', timeout: 20000 });
+    raw(project, ['config', 'core.bare', 'false'], { env });
+    raw(project, ['config', 'core.ignorecase', 'true'], { env });
+    raw(project, ['config', 'core.autocrlf', 'false'], { env });
+    mkdirSync(join(dir, 'info'), { recursive: true });
+    writeFileSync(join(dir, 'info', 'exclude'), LEFT_OUT.join('\n') + '\n');
+  }
+  if (!tidied.has(project)) { tidied.add(project); try { raw(project, ['prune', '--expire=30.days.ago'], { env }); } catch { /* tidied another time */ } }
+  return env;
+}
+// Git for snapshots and Undo: the folder's own repository, else the history above.
+const git = (project, args, opts = {}) => {
+  const own = inRepo(project) ? null : ownHistory(project);
+  return raw(project, args, own ? { ...opts, env: { ...own, ...(opts.env?.GIT_INDEX_FILE ? { GIT_INDEX_FILE: opts.env.GIT_INDEX_FILE } : {}) } } : opts);
+};
+const canUndo = project => inRepo(project) || Boolean(histories);
 
 // A git tree of the folder as it is now (tracked and untracked files, not ignored ones).
 export const SNAPSHOT_MAX = 200 * 1024 * 1024;
 export function snapshotTree(project, max = SNAPSHOT_MAX) {
-  if (!inRepo(project)) return null;
+  if (!canUndo(project)) return null;
   // Every untracked file is copied into git's store, so a folder full of large untracked files is left out.
   let size = 0;
   for (const path of git(project, ['ls-files', '-z', '--others', '--exclude-standard', '--', '.']).split('\0').filter(Boolean)) {
@@ -34,7 +65,10 @@ export function snapshotTree(project, max = SNAPSHOT_MAX) {
     if (existsSync(real)) { copyFileSync(real, index); const t = statSync(real); utimesSync(index, t.atime, t.mtime); }
     const env = { ...process.env, GIT_INDEX_FILE: index };
     git(project, ['add', '-A', '--', '.'], { env });
-    return git(project, ['write-tree'], { env }).trim();
+    const tree = git(project, ['write-tree'], { env }).trim();
+    // Our own history remembers what it has seen, so the next snapshot is quick.
+    if (!inRepo(project)) { const t = statSync(index); copyFileSync(index, real); utimesSync(real, t.atime, t.mtime); }
+    return tree;
   } catch { return null; } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -73,7 +107,7 @@ function currentBlob(project, path) {
 
 // Put the agent's changes back. Refuses (and changes nothing) if any of those files changed again since.
 export function undoWork(project, work) {
-  if (!work?.before || !work?.after || !Array.isArray(work.files) || !inRepo(project)) throw Error('This work cannot be undone.');
+  if (!work?.before || !work?.after || !Array.isArray(work.files) || !canUndo(project)) throw Error('This work cannot be undone.');
   const changedSince = work.files.filter(f => currentBlob(project, f.path) !== blobAt(project, work.after, f.path));
   if (changedSince.length) throw Error('These files changed after the agent finished, so nothing was undone: ' + changedSince.map(f => f.path).slice(0, 8).join(', '));
   const done = [];

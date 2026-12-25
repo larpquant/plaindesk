@@ -29,11 +29,14 @@ The first time you start, Plaindesk makes a folder called **Plaindesk Projects**
 More things you can do:
 
 - **Assistants** (in a new chat): start with ready-made instructions for a document, spreadsheet, presentation or research question, or save your own.
-- **Documents** (chat options): open Word, Excel, PowerPoint, OpenDocument and CSV files as plain text, and save a new copy. Layout, formulas and pictures are left out. You can also tidy a folder, with undo.
+- **Documents** (chat options): open Word, Excel, PowerPoint, OpenDocument and CSV files as plain text, and save a new copy. Pictures and the original layout are left out. Word files get headings, lists and tables; Excel files get real numbers. You can also tidy a folder, with undo.
+- **Agent mode** (More options): an AI works in the chosen folder itself, with Undo. It works with Claude Code, Codex, local Ollama models that can use tools, and your own AI service.
+- **Folder** (at the top of a chat): look around in the chat's folder, change a text file yourself, and undo it.
+- **Edit** and **Branch** (point at a message): send an earlier message again in other words, or go on from an older answer in a new chat.
 - **Preview**: see the pages, documents, tables, pictures and PDFs a chat made.
 - **Other agents** (the **More** tab in the model menu): OpenCode, Hermes, OpenClaw, Goose, Qwen Code, Kimi, Copilot, Droid, Augment and Mistral Vibe, once you installed them. They can read the folder but not change it or run commands. OpenCode, Hermes and OpenClaw work for free with your own Ollama model; an answer can take half a minute or more, and on a Mac with 16 GB you may have to close other big apps. If you set up OpenClaw yourself, it can also answer through its own background service, which keeps the permissions you gave it there. These three have been tried for real, the others not yet.
-- **Scheduled jobs** (Settings): let an AI answer the same question every day or week. A Plaindesk window must be open and the computer awake. Scheduled jobs cannot change files or run commands.
-- **More connections** (Settings): use another AI service with your own key, chat from your phone on your own network, or through your own Telegram, Slack or Discord bot. The last two only reach a local Ollama model, never your files. All of it is off until you turn it on, and it is new: not every service has been tried with a real account.
+- **Scheduled jobs** (Settings): let an AI answer the same question every day or week. Plaindesk must be running and the computer awake. If you want, it keeps going after you close the window and keeps the Mac awake. Scheduled jobs cannot change files or run commands.
+- **More connections** (Settings): use another AI service with your own key, chat from your phone on your own network, or through your own Telegram, Slack or Discord bot. Your phone and the bots only reach a local Ollama model, never your files. All of it is off until you turn it on, and it is new: not every service has been tried with a real account.
 
 If you want, you can let an AI work without asking each time, with [Agent mode, Allow everything](docs/details.md#agent-mode) or [Let it change files by itself](docs/details.md#file-changes-in-quick-jobs-and-projects). All three are off until you switch them on.
 

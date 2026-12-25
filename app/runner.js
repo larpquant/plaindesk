@@ -84,6 +84,9 @@ export function localAgent(request, { run = runOther, choose = agentModel, guard
 }
 
 function validLocal(model) { return /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$/.test(model) && !/cloud/i.test(model); }
+// What each local model can do, as Ollama reports it ("tools" is needed for Agent mode).
+const abilities = new Map();
+export const canUseTools = model => abilities.get(model)?.includes('tools') === true;
 async function checkLocal(model, signal) {
   if (!validLocal(model)) return false;
   try {
@@ -92,6 +95,7 @@ async function checkLocal(model, signal) {
     const reader = response.body.getReader(); let size = 0; const chunks = [];
     while (true) { const {done, value} = await reader.read(); if (done) break; size += value.length; if (size > MAX_OUTPUT) { await reader.cancel(); return false; } chunks.push(value); }
     const data = JSON.parse(Buffer.concat(chunks).toString());
+    if (Array.isArray(data?.capabilities)) abilities.set(model, data.capabilities);
     return !!data && typeof data === 'object' && !Array.isArray(data) && !data.remote_model && !data.remote_host && (!Array.isArray(data.capabilities) || data.capabilities.includes('completion')); 
   } catch { return false; }
 }
@@ -175,6 +179,52 @@ export async function localModels() {
   } catch { return []; }
 }
 export async function localModelReady() { return checkLocal(localName(), AbortSignal.timeout(3000)); }
+// One request of the built-in agent to a local model, with tools. It takes its turn like a local chat, but only for this
+// request: while a question waits for your yes, other local chats can go on.
+export function localTurn({ model, messages, tools, signal, onText, guard = startPressureGuard, timeout = 600000 }) {
+  const next = localLane.then(async () => {
+    if (signal?.aborted) throw new Error('Agent run cancelled');
+    const controller = new AbortController(), late = AbortSignal.timeout(timeout);
+    const all = AbortSignal.any([controller.signal, late, ...(signal ? [signal] : [])]);
+    let monitor;
+    try {
+      if (process.platform === 'darwin') monitor = await guard(controller);
+      if (!validLocal(model) || !await checkLocal(model, all)) throw new Error('Local model unavailable or remote');
+      const response = await fetch('http://127.0.0.1:11434/api/chat', { method: 'POST', redirect: 'error', signal: all, headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model, stream: true, think: false, keep_alive: '60s', truncate: false, shift: false, options: { temperature: 0.2, num_predict: 4096, num_ctx: 16384 },
+          ...(tools.length ? { tools: tools.map(t => ({ type: 'function', function: t })) } : {}),
+          messages: messages.map(m => m.role === 'tool' ? { role: 'tool', tool_name: m.name, content: m.content } : { role: m.role, content: m.content, ...(m.calls?.length ? { tool_calls: m.calls.map(c => ({ function: { name: c.name, arguments: c.args || {} } })) } : {}) }) }) });
+      if (response.status === 400) throw new Error('This job has become too long for the local model. Start a new chat, or ask for a smaller step.');
+      if (!response.ok || !response.body) throw new Error('Ollama could not answer (' + response.status + '). Restart Ollama and try again.');
+      let pending = '', text = '', size = 0, done = false, cut = false;
+      const calls = [];
+      const read = line => {
+        if (!line.trim()) return;
+        const part = JSON.parse(line);
+        if (part.error) throw new Error('Ollama stopped: ' + String(part.error).slice(0, 200));
+        if (part.message?.content) { text += part.message.content; onText?.(part.message.content); }
+        for (const c of part.message?.tool_calls || []) if (typeof c?.function?.name === 'string') calls.push({ id: 'call-' + calls.length, name: c.function.name, args: c.function.arguments });
+        if (part.done) { done = true; cut = part.done_reason === 'length'; }
+      };
+      for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+        if ((size += chunk.length) > MAX_OUTPUT * 4) throw new Error('Agent output exceeded limit');
+        const lines = (pending + chunk).split('\n'); pending = lines.pop(); lines.forEach(read);
+      }
+      read(pending);
+      if (!done) throw new Error('Agent returned incomplete output');
+      if (cut && !calls.length) text += '\n\n(Cut at the local model\'s length limit. Ask it to go on.)';
+      return { text, calls };
+    } catch (error) {
+      if (controller.signal.reason === pressureError) throw new Error(pressureError);
+      if (signal?.aborted) throw new Error('Agent run cancelled');
+      if (late.aborted) throw new Error('The local model took too long for one step (10 minutes).');
+      if (error?.cause?.code) throw new Error('Ollama is not answering. Open Ollama and try again.');
+      throw error;
+    } finally { clearInterval(monitor); }
+  });
+  localLane = next.catch(() => {});
+  return next;
+}
 async function streamLocal(body, onText, chatting) {
   let pending = '', answer = '', done = false, size = 0;
   function read(line) {
@@ -260,11 +310,26 @@ function stepLabel(name, input = {}) {
 }
 // Progress a command-line assistant reports while it works: its thinking (when the model shares it) and each step it takes.
 export function claudeProgress(event, onStep) {
+  const blocks = Array.isArray(event.message?.content) ? event.message.content : [];
   if (event.type === 'stream_event' && event.event?.type === 'content_block_delta' && event.event.delta?.type === 'thinking_delta' && typeof event.event.delta.thinking === 'string') onStep({ kind: 'thinking', text: event.event.delta.thinking });
-  else if (event.type === 'assistant' && Array.isArray(event.message?.content)) for (const block of event.message.content) if (block?.type === 'tool_use') onStep({ kind: 'step', text: stepLabel(block.name, block.input) });
+  if (event.type === 'assistant') for (const block of blocks) {
+    if (block?.type !== 'tool_use') continue;
+    const i = block.input || {};
+    if (block.name === 'TodoWrite' && Array.isArray(i.todos)) onStep({ kind: 'todos', items: i.todos.map(t => ({ text: t?.content || '', status: t?.status })) });
+    else if (block.name === 'TaskCreate' && i.subject) onStep({ kind: 'todos', add: i.subject, key: block.id });
+    else if (block.name === 'TaskUpdate' && i.taskId) onStep({ kind: 'todos', set: i.taskId, status: i.status, name: i.subject });
+    else if (!['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'].includes(block.name)) onStep({ kind: 'step', text: stepLabel(block.name, i) });
+  }
+  // A new task's number is only in the answer to the request that made it.
+  if (event.type === 'user') for (const block of blocks) if (block?.type === 'tool_result') {
+    const text = typeof block.content === 'string' ? block.content : Array.isArray(block.content) ? block.content.map(p => p?.text || '').join('') : '';
+    const id = /^Task #(\w+) created/.exec(text)?.[1];
+    if (id) onStep({ kind: 'todos', key: block.tool_use_id, id });
+  }
 }
 export function codexProgress(event, onStep) {
   const item = event.item;
+  if (item?.type === 'todo_list' && Array.isArray(item.items)) return onStep({ kind: 'todos', items: item.items.map(t => ({ text: t?.text || '', status: t?.completed ? 'completed' : 'pending' })) });
   if (!item || !['item.started', 'item.completed'].includes(event.type)) return;
   if (item.type === 'reasoning' && event.type === 'item.completed' && typeof item.text === 'string') onStep({ kind: 'thinking', text: item.text + '\n' });
   else if (event.type !== 'item.started') return;

@@ -5,7 +5,8 @@ import PDFKit
 
 struct Task: Decodable { let id: String; let status: String; let prompt: String }
 struct Chat: Decodable { let id: String; let status: String; let name: String; let waiting: Bool }
-struct Snapshot: Decodable { let tasks: [Task]; let chats: [Chat]?; let busy: Bool? }
+struct Job: Decodable { let id: String; let name: String; let status: String; let at: Double }
+struct Snapshot: Decodable { let tasks: [Task]; let chats: [Chat]?; let busy: Bool?; let jobs: [Job]?; let keep: Bool? }
 
 final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate, WKUIDelegate, NSWindowDelegate, WKScriptMessageHandler {
     let endpoint = URL(string: "http://127.0.0.1:4280")!
@@ -15,6 +16,9 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
     var initialized = false
     var starting = false
     var busy = false
+    // A scheduled job is on and you asked to keep Plaindesk in the menu bar for it.
+    var keep = false
+    var jobsBefore: [String: Job] = [:]
     var stopConfirmed = false
     var timer: Timer?
     var window: NSWindow?
@@ -114,7 +118,7 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
                   let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else {
                 DispatchQueue.main.async { self.busy = false; self.showUnavailable(); self.startServer() }; return
             }
-            DispatchQueue.main.async { self.busy = snapshot.busy ?? false; self.notifyChats(snapshot.chats ?? []); self.render(snapshot.tasks) }
+            DispatchQueue.main.async { self.busy = snapshot.busy ?? false; self.keep = snapshot.keep ?? false; self.notifyChats(snapshot.chats ?? []); self.notifyJobs(snapshot.jobs ?? []); self.render(snapshot.tasks) }
         }.resume()
     }
     func startServer() {
@@ -156,6 +160,19 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
             }
         }
         chatsBefore = Dictionary(chats.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+    }
+    // A scheduled job ended: say so, also while the window is open, because nobody was waiting for it.
+    func notifyJobs(_ jobs: [Job]) {
+        if initialized {
+            for job in jobs {
+                guard let old = jobsBefore[job.id], old.status != job.status || old.at != job.at, !["", "Running", "Stopped"].contains(job.status) else { continue }
+                let content = UNMutableNotificationContent()
+                content.title = job.status == "Done" ? "Scheduled job done" : job.status == "Missed" ? "Scheduled job missed" : "Scheduled job did not work"
+                content.body = job.name
+                UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+            }
+        }
+        jobsBefore = Dictionary(jobs.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
     }
     func showUnavailable() { makeMenu(["Server unavailable"], active: 0) }
     func render(_ tasks: [Task]) {
@@ -212,6 +229,7 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
     // Closing the window closes Plaindesk, so opening it again starts fresh. While an AI works you can let it finish.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if sender === pdfWindow { return true }
+        if !busy && keep { return true }
         if !busy { DispatchQueue.main.async { NSApp.terminate(nil) }; return false }
         ask("An AI is still working", "It can finish in the background and tell you when it is done, or you can stop it now.", "Let it finish", "Stop and close") { finish in
             guard let finish = finish else { return }
@@ -244,7 +262,7 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
             return
         }
         pdfWindow?.close()
-        // An offscreen web view must not keep sending scheduled-job heartbeats.
+        // A closed page must not keep asking the server for news.
         web?.loadHTMLString("", baseURL: nil)
         window = nil
         NSApp.setActivationPolicy(.accessory)
